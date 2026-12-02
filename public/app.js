@@ -483,6 +483,8 @@ function renderIdea(data) {
         : "Idea Evaluation";
     ui.meta.innerHTML = `<strong>${engine}</strong> — Score: <strong>${a.viabilityScore ?? "--"}/100</strong>`;
   }
+
+  window.IdeaReport?.render(data);
 }
 
 // ─── Run company analysis ───────────────────────────────────────
@@ -533,8 +535,16 @@ async function runIdea() {
     return setStatus("Idea is too short. Add at least 10 characters.");
   }
 
-  setStatus("Evaluating with the startup model...");
-  setIdeaStatus("Evaluating with the startup model...");
+  const started = Date.now();
+  const showProgress = () => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    const hint = seconds >= 8 ? " (first run loads the ML model, later runs are faster)" : "";
+    const msg = `Evaluating with the startup model... ${seconds}s${hint}`;
+    setStatus(msg);
+    setIdeaStatus(msg);
+  };
+  showProgress();
+  const progressTimer = setInterval(showProgress, 1000);
   if (ui.ideaBtn) {
     ui.ideaBtn.disabled = true;
     ui.ideaBtn.textContent = "ANALYZING...";
@@ -542,6 +552,7 @@ async function runIdea() {
 
   try {
     const data = await analyzeIdea(idea, sectorGroup);
+    clearInterval(progressTimer);
     renderIdea(data);
       triggerStaggerAnimations('ideaResults');
     const score = data.analysis?.viabilityScore ?? "--";
@@ -554,9 +565,10 @@ async function runIdea() {
     setIdeaStatus(`Error: ${message}`, "error");
     console.error(err);
   } finally {
+    clearInterval(progressTimer);
     if (ui.ideaBtn) {
       ui.ideaBtn.disabled = false;
-      ui.ideaBtn.textContent = "VALIDATE IDEA ->";
+      ui.ideaBtn.textContent = "VALIDATE IDEA →";
     }
   }
 }

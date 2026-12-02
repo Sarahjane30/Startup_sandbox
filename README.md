@@ -42,6 +42,7 @@ Live sources (Wikipedia, Wikidata, Yahoo Finance, Product Hunt) are optional. If
 
 - `PORT` (default `3000`), e.g. `$env:PORT=4000; npm start`
 - `PYTHON_CMD` (default `python`): the Python executable used for the ML, learning and simulation engines
+- `GEMINI_TIMEOUT_MS` (default `15000`): how long idea analysis waits for the optional Gemini review before using the local feedback
 - `requirements-training.txt` holds extra libraries needed only to retrain models (ctgan, sentence-transformers, matplotlib)
 
 ## Notes

@@ -39,6 +39,7 @@ export const ANALYSIS_CACHE_TTL_MS = Number(process.env.ANALYSIS_CACHE_TTL_MS ||
 export const IDEA_CACHE_TTL_MS = Number(process.env.IDEA_CACHE_TTL_MS || 30 * 60 * 1000);
 export const IDEA_LIVE_TIMEOUT_MS = Number(process.env.IDEA_LIVE_TIMEOUT_MS || 4500);
 export const IDEA_DATASET_MATCH_THRESHOLD = Number(process.env.IDEA_DATASET_MATCH_THRESHOLD || 0.05);
+export const GEMINI_TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 15000);
 export const GEMINI_IDEA_MODEL = process.env.GEMINI_IDEA_MODEL || "gemini-2.5-flash";
 export const HAS_GEMINI_KEY = Boolean(GEMINI_API_KEY);
 export const USE_GEMINI_IDEA_FEEDBACK = process.env.USE_GEMINI_IDEA_FEEDBACK === "false"
