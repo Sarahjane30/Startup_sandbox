@@ -5,6 +5,7 @@ StartupAgent + SimulationEngine + ScenarioEngine + ProbabilityEngine.
 """
 
 import json
+import re
 import random
 import sys
 
@@ -14,7 +15,7 @@ from investor_engine import InvestorEngine
 from news_engine import NewsEngine
 from pet_engine import PetEngine
 from sector_questions import SECTOR_DECISION_BANK
-from sector_question_bank import build_question_deck, question_for_month, resolve_question, final_report
+from sector_question_bank import build_question_deck, canonical_sector, question_for_month, resolve_question, final_report
 
 
 OPERATING_CATEGORIES = [
@@ -48,21 +49,26 @@ def clamp_int(value, low=1, high=24):
     return int(max(low, min(high, round(number(value), 0))))
 
 
+SECTOR_RULES = [
+    ("Education", r"education|edtech|students?|schools?|teachers?|tutor\w*|learning|courses?|exams?"),
+    ("Healthcare", r"health\w*|medical|patients?|clinics?|doctors?|nurses?|therapy"),
+    ("Fintech", r"fintech|finance|banks?|banking|payments?|invoic\w*|accounting|tax|insurance|loans?"),
+    ("Retail", r"retail|e-?commerce|commerce|shops?|stores?|marketplace|merchants?"),
+    ("Food Services", r"food|restaurants?|meals?|kitchens?|hospitality|cafes?|grocer\w*|recipes?"),
+    ("Manufacturing", r"manufacturing|factor(y|ies)|industrial|logistics|supply chain|hardware"),
+    ("Pet Care", r"pets?|dogs?|cats?|vets?|veterinary|animals?"),
+    ("AI", r"ai|artificial intelligence|machine learning|ml|llms?|agents?"),
+]
+
+
 def infer_sector(startup):
-    text = " ".join(str(startup.get(k, "")) for k in ["idea", "industry", "productType", "aiDependency"]).lower()
-    if any(word in text for word in ["pet", "dog", "cat", "vet", "veterinary", "animal"]):
-        return "Pet Care"
-    if any(word in text for word in ["health", "medical", "patient", "clinic"]):
-        return "Healthcare"
-    if any(word in text for word in ["fintech", "bank", "payment", "finance", "insurance"]):
-        return "Fintech"
-    if any(word in text for word in ["ecommerce", "commerce", "retail", "marketplace", "shop"]):
-        return "Retail"
-    if any(word in text for word in ["education", "student", "school", "learning", "edtech"]):
-        return "EdTech"
-    if any(word in text for word in ["ai", "ml", "machine learning", "agent"]):
-        return "AI"
-    return safe_text(startup.get("industry"), "SaaS").title()
+    if safe_text(startup.get("sector")):
+        return safe_text(startup.get("sector"))
+    text = " ".join(str(startup.get(k, "")) for k in ["industry", "idea"]).lower()
+    for sector, pattern in SECTOR_RULES:
+        if re.search(rf"\b({pattern})\b", text):
+            return sector
+    return "SaaS"
 
 
 def founder_archetype(founder):
@@ -191,6 +197,10 @@ def default_operating_budget(agent):
     }
     if sector == "Healthcare":
         weights.update({"compliance": 0.18, "clinical_ops": 0.17, "marketing": 0.11})
+    elif sector == "Food Services":
+        weights.update({"marketing": 0.22, "clinical_ops": 0.18, "compliance": 0.08, "cloud": 0.08})
+    elif sector == "Manufacturing":
+        weights.update({"rnd": 0.26, "clinical_ops": 0.18, "cloud": 0.06, "marketing": 0.10})
     elif sector == "AI":
         weights.update({"rnd": 0.28, "cloud": 0.20, "compliance": 0.08})
     elif sector == "Fintech":
@@ -203,8 +213,37 @@ def default_operating_budget(agent):
     return {
         "cashAvailable": round(agent.cash),
         "suggestedSpend": round(available),
-        "categories": [{"key": key, "label": label, "amount": allocations[key]} for key, label in OPERATING_CATEGORIES],
+        "categories": [{"key": key, "label": category_label(key, label, sector), "amount": allocations[key]} for key, label in OPERATING_CATEGORIES],
     }
+
+
+SECTOR_CATEGORY_LABELS = {
+    "clinical_ops": {
+        "Healthcare": "Clinical Ops",
+        "Food Services": "Food & Supply Ops",
+        "Pet Care": "Vet & Care Ops",
+        "Retail": "Fulfillment",
+        "Manufacturing": "Production Ops",
+        "Education": "Teaching & Content",
+        "EdTech": "Teaching & Content",
+        "Fintech": "Risk Ops",
+        "AI": "Data & Evaluation",
+    },
+    "compliance": {
+        "Food Services": "Food Safety & Licenses",
+        "Manufacturing": "Safety & Certification",
+        "Education": "Student Privacy",
+        "EdTech": "Student Privacy",
+        "AI": "Trust & Safety",
+    },
+}
+
+
+def category_label(key, default_label, sector):
+    labels = SECTOR_CATEGORY_LABELS.get(key)
+    if not labels:
+        return default_label
+    return labels.get(sector) or ("Customer Success" if key == "clinical_ops" else "Legal & Compliance")
 
 
 def question_deck_for_state(agent, startup, previous_world=None):
@@ -226,9 +265,11 @@ def actors_for_state(agent, previous_world=None):
         "Retail": ("MarketLoop Capital", "Nina Alvarez", "BrightCart"),
         "EdTech": ("Future Skills Fund", "Omar Reed", "LearnStack"),
         "Pet Care": ("Companion Angels", "Priya Nair", "Vetly"),
+        "Food Services": ("Harvest Table Ventures", "Leah Moreno", "QuickPlate"),
+        "Manufacturing": ("Forge Industrial Capital", "Ken Ito", "LineWorks"),
         "SaaS": ("Operator Seed Fund", "Samir Cole", "WorkGrid"),
     }
-    investor, angel, competitor = pools.get(agent.sector, pools["SaaS"])
+    investor, angel, competitor = pools.get(canonical_sector(agent.sector), pools["SaaS"])
     return {
         "investor": {"name": investor, "mood": "watching traction", "signal": round(agent.investor_confidence)},
         "angel": {"name": angel, "mood": "open to helping", "signal": round(agent.founder_credibility)},
@@ -725,14 +766,19 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
     survival = engine.prob.survival_probability(agent.__dict__)
     visible = visible_from_agent(agent, risk, survival)
     round_data = scenario_to_round(scenario or {}, agent)
+    ended = status != "alive"
     if status == "completed":
         round_data["choices"] = []
         round_data["title"] = "Simulation Complete"
         round_data["narrative"] = f"You reached Month {agent.current_month}. This run is capped at {simulation_month_limit(startup)} months."
+    elif ended:
+        round_data["choices"] = []
+        round_data["title"] = "Startup Shut Down"
+        round_data["narrative"] = f"The company could not continue past Month {agent.current_month} ({status.replace('_', ' ')})."
     chart = chart_point(f"Month {agent.current_month}", visible, previous_chart)
     summary = build_summary(agent, visible, outcome, status)
     actor_offer = None if actor_note else generate_actor_offer(agent, previous_world)
-    if status == "completed" and not force_actor_offer:
+    if ended and not force_actor_offer:
         actor_offer = None
     return {
         "summary": summary,
@@ -765,7 +811,7 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         "modelState": agent.to_dict(),
         "modelScenario": scenario,
         "operatingBudget": default_operating_budget(agent),
-        "strategicQuestion": None if status == "completed" else strategic_question,
+        "strategicQuestion": None if ended else strategic_question,
         "questionDeck": question_deck,
         "actors": actors,
         "pendingConsequences": pending if pending is not None else (previous_world or {}).get("pendingConsequences", []),
@@ -779,7 +825,7 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         "maxMonths": simulation_month_limit(startup),
         "engine": "python-startup-agent-simulation-model",
         "status": status,
-        "finalReport": final_report(agent, history or [], startup, question_deck) if status == "completed" else None,
+        "finalReport": final_report(agent, history or [], startup, question_deck) if ended else None,
     }
 
 
@@ -865,8 +911,11 @@ def decision(payload):
         "actorNote": actor_note or "",
     })
     max_months = simulation_month_limit(state.get("startup") or {})
-    completed_run = len(history) >= max_months
-    if completed_run:
+    completed_run = agent.current_month >= max_months
+    tick = engine.tick()
+    status = tick.get("status", "alive")
+    if completed_run and status == "alive":
+        agent.current_month = max_months
         return package_output(
             agent,
             {},
@@ -883,9 +932,7 @@ def decision(payload):
             actor_note=actor_note,
             force_actor_offer=True,
         )
-    tick = engine.tick()
     next_scenario = tick.get("scenario") or resolved.get("cascade") or {}
-    status = tick.get("status", "alive")
     return package_output(
         agent,
         next_scenario,

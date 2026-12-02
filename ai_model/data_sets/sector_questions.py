@@ -75,11 +75,49 @@ SECTOR_DECISION_BANK = {
             ("pet_narrow_wedge", "Focus on senior pets first", "pivot", {"retention": 7, "revenue": 2200, "product_quality": 3}, {"customer_count": -3, "investor_confidence": -2}, "Senior pet owners have urgent recurring needs and clearer willingness to pay.", "The narrower wedge makes the market story feel smaller at first."),
         ],
     },
+    "Food Services": {
+        "narratives": [
+            "People love the idea of eating better, but repeat orders depend on taste, freshness, and convenience every single week.",
+            "A grocery partner and a delivery app both want to work with you. Margins are thin, so every channel decision matters.",
+        ],
+        "choices": [
+            ("food_weekly_habit", "Build the weekly ordering habit", "improve_product", {"retention": 9, "nps": 6, "revenue": 1800}, {"founder_stress": 4, "tech_debt": 3}, "Saved favorites and a Sunday reminder turn one-off users into weekly regulars.", "The habit loop works for some users, but the rest still forget to come back."),
+            ("food_grocery_partner", "Partner with a local grocer", "increase_sales", {"customer_count": 30, "revenue": 3500, "investor_confidence": 5}, {"burn_rate": 0.03, "founder_stress": 5}, "The grocer promotes you in-store and handles fulfillment, so acquisition gets cheaper.", "The grocer wants a revenue share that squeezes already thin margins."),
+            ("food_unit_economics", "Fix margins per order", "reduce_costs", {"burn_rate": -0.1, "investor_confidence": 6, "revenue": 1200}, {"nps": -5, "retention": -3}, "Smarter batching and supplier terms make each order profitable.", "Customers notice smaller portions and a slower delivery window."),
+            ("food_safety_trust", "Invest in food safety and quality checks", "reduce_risk", {"regulatory_risk": -8, "reputation": 7, "retention": 4}, {"burn_rate": 0.02, "founder_stress": 3}, "Clear sourcing and quality checks give customers a reason to trust you with their family meals.", "The checks add cost before customers can see the difference."),
+        ],
+    },
+    "Manufacturing": {
+        "narratives": [
+            "A plant manager wants to pilot your product, but downtime costs them thousands per hour. Reliability is everything.",
+            "Hardware lead times slip again. You can protect the pilot schedule or protect your cash.",
+        ],
+        "choices": [
+            ("mfg_paid_pilot", "Run a paid pilot on one line", "increase_sales", {"revenue": 9000, "customer_count": 1, "investor_confidence": 8}, {"founder_stress": 8, "burn_rate": 0.04}, "One production line proves measurable uptime gains, which is a strong case study.", "The pilot works, but integration with legacy machines eats the month."),
+            ("mfg_reliability", "Harden reliability before scaling", "improve_product", {"product_quality": 9, "retention": 6, "tech_debt": -4}, {"customer_count": -1, "investor_confidence": -2}, "Fewer field failures make plant managers willing to roll out to more lines.", "Investors see slower logo growth this month."),
+            ("mfg_supply_buffer", "Pre-buy components to beat lead times", "reduce_risk", {"regulatory_risk": -3, "product_quality": 4, "reputation": 4}, {"burn_rate": 0.08, "founder_stress": 4}, "A parts buffer keeps installs on schedule while competitors wait on suppliers.", "The inventory ties up cash that could have extended runway."),
+            ("mfg_service_model", "Switch to a per-machine subscription", "pivot", {"revenue": 4000, "retention": 7, "investor_confidence": 6}, {"customer_count": -1, "founder_stress": 3}, "Recurring revenue per machine makes the business easier to forecast and fund.", "Some buyers prefer a one-time purchase and push back on the subscription."),
+        ],
+    },
+    "SaaS": {
+        "narratives": [
+            "Trials are coming in, but most teams never invite a second user. Activation is the real problem.",
+            "A bigger platform adds a feature similar to yours. You need a sharper reason for teams to switch.",
+        ],
+        "choices": [
+            ("saas_activation", "Fix onboarding and activation", "improve_product", {"retention": 9, "nps": 6, "product_quality": 4}, {"founder_stress": 4, "customer_count": -2}, "Guided setup gets new teams to their first win in minutes instead of days.", "Activation improves, but top-of-funnel growth pauses while the team rebuilds onboarding."),
+            ("saas_outbound", "Run focused outbound to one niche", "increase_sales", {"customer_count": 8, "revenue": 4500, "investor_confidence": 5}, {"founder_stress": 7, "burn_rate": 0.02}, "A narrow ICP and sharp messaging produce real demos and paid conversions.", "Reply rates are lower than hoped and the founder spends the month on calls."),
+            ("saas_integrations", "Ship the top-requested integration", "research", {"retention": 6, "innovation_score": 6, "reputation": 4}, {"tech_debt": 5, "founder_stress": 3}, "Plugging into the tools teams already use raises switching costs in your favor.", "The integration works, but maintaining it adds ongoing engineering load."),
+            ("saas_pricing", "Introduce annual plans", "reduce_costs", {"revenue": 6000, "investor_confidence": 6, "burn_rate": -0.04}, {"customer_count": -2, "nps": -3}, "Annual prepayments pull cash forward and extend runway.", "Some smaller teams churn rather than commit for a year."),
+        ],
+    },
 }
+
+SECTOR_ALIASES = {"Education": "EdTech"}
 
 
 def sector_fallback(agent):
-    bank = SECTOR_DECISION_BANK.get(agent.sector) or SECTOR_DECISION_BANK.get("AI")
+    bank = SECTOR_DECISION_BANK.get(SECTOR_ALIASES.get(agent.sector, agent.sector)) or SECTOR_DECISION_BANK["SaaS"]
     choices = []
     for key, label, choice_type, good_effects, drag_effects, good_text, drag_text in bank["choices"]:
         choices.append({

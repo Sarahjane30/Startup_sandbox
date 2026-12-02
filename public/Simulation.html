@@ -154,10 +154,18 @@
             <p>Give the simulator enough context to make the decisions feel specific.</p>
           </div>
           <div class="startup-setup">
+            <div class="sim-presets" id="simPresets">
+              <span>Try a sample</span>
+              <button type="button" class="sim-preset" data-preset="meal">AI meal planner</button>
+              <button type="button" class="sim-preset" data-preset="invoice">Freelancer invoicing</button>
+              <button type="button" class="sim-preset" data-preset="pet">Pet telehealth</button>
+              <button type="button" class="sim-preset" data-preset="tutor">Tutoring marketplace</button>
+              <button type="button" class="sim-preset" data-preset="factory">Factory sensors</button>
+            </div>
             <textarea id="idea" class="sim-textarea" placeholder="Startup idea: who is the customer, what pain do they have, what do you sell, and why now?"></textarea>
             <div class="setup-grid compact">
               <label class="field-card"><span>Industry</span><input id="industry" placeholder="Fintech, education, healthcare"></label>
-              <label class="field-card"><span>Customer</span><select id="customerType"><option>B2B</option><option>B2C</option><option>B2B2C</option><option>Marketplace</option></select></label>
+              <label class="field-card"><span>Customer <em id="customerTypeHint" class="field-hint"></em></span><select id="customerType"><option>B2B</option><option>B2C</option><option>B2B2C</option><option>Marketplace</option></select></label>
               <label class="field-card"><span>Model</span><select id="businessModel"><option>Subscription</option><option>Marketplace</option><option>Usage-based</option><option>Services + software</option><option>Advertising</option></select></label>
               <label class="field-card"><span>AI dependency</span><select id="aiDependency"><option>Medium</option><option>Low</option><option>High</option><option>Core product is AI</option></select></label>
               <label class="field-card"><span>Product type</span><select id="productType"><option>Software</option><option>Hardware</option><option>Hardware + software</option><option>Services</option></select></label>
@@ -179,6 +187,8 @@
     </section>
 
     <section id="simResults" style="display:none;">
+
+      <div id="simHud" class="sim-hud"></div>
 
       <!-- Summary banner -->
       <div id="simSummaryBanner" class="card span-3" style="margin-bottom: 16px; border-color: rgba(79,142,255,0.3); background: linear-gradient(145deg, rgba(79,142,255,0.08), var(--bg-card));">
@@ -211,7 +221,13 @@
       <div id="simHistory" style="display:none; margin-top: 32px;"></div>
 
       <!-- Charts -->
-      <div class="section-eyebrow" style="margin-top: 48px; margin-bottom: 24px;">// SIMULATION TELEMETRY</div>
+      <div class="section-eyebrow" style="margin-top: 48px; margin-bottom: 12px;">// SIMULATION TELEMETRY</div>
+      <div class="chart-legend">
+        <span><i class="marker-dot is-funding"></i>Funding</span>
+        <span><i class="marker-dot is-crisis"></i>Crisis</span>
+        <span><i class="marker-dot is-growth"></i>Growth spike</span>
+        <span><i class="marker-dot is-milestone"></i>Milestone</span>
+      </div>
       <div class="sim-grid">
         <div class="sim-card">
           <div class="sim-card-title">USER GROWTH</div>
@@ -276,6 +292,9 @@
     </div>
   </footer>
 
+  <div id="monthReveal" class="month-reveal" role="dialog" aria-modal="true" aria-labelledby="monthRevealTitle" hidden></div>
+
+  <script src="vendor/jspdf.umd.min.js"></script>
   <script src="Simulation.js"></script>
 </body>
 </html>

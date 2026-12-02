@@ -360,19 +360,26 @@ function compactSimState(state) {
   };
 }
 
+const SECTOR_RULES = [
+  ["Education", /\b(education|edtech|students?|schools?|teachers?|tutor\w*|learning|courses?|exams?)\b/],
+  ["Healthcare", /\b(health\w*|medical|patients?|clinics?|doctors?|nurses?|therapy)\b/],
+  ["Fintech", /\b(fintech|finance|banks?|banking|payments?|invoic\w*|accounting|tax|insurance|loans?)\b/],
+  ["Retail", /\b(retail|e-?commerce|commerce|shops?|stores?|marketplace|merchants?)\b/],
+  ["Food Services", /\b(food|restaurants?|meals?|kitchens?|hospitality|cafes?|grocer\w*|recipes?)\b/],
+  ["Manufacturing", /\b(manufacturing|factor(y|ies)|industrial|logistics|supply chain|hardware)\b/],
+  ["Pet Care", /\b(pets?|dogs?|cats?|vets?|veterinary|animals?)\b/],
+  ["AI", /\b(ai|artificial intelligence|machine learning|ml|llms?|agents?)\b/],
+  ["SaaS", /\b(software|saas|platform|apps?)\b/]
+];
+
 function normalizeStartupIndustry(startup = {}) {
   const raw = safeText(startup.industry);
-  const text = norm(raw || startup.idea || "");
-  if (/(education|edtech|student|school|teacher|tutor|learning|course|exam)/.test(text)) return "Education";
-  if (/(health|healthcare|medical|patient|clinic|doctor|nurse|therapy)/.test(text)) return "Healthcare";
-  if (/(fintech|finance|bank|payment|invoice|accounting|tax|insurance|loan)/.test(text)) return "Fintech";
-  if (/(retail|commerce|shop|store|marketplace|merchant)/.test(text)) return "Retail";
-  if (/(food|restaurant|meal|kitchen|hospitality|cafe)/.test(text)) return "Food Services";
-  if (/(manufacturing|factory|industrial|logistics|supply chain|hardware)/.test(text)) return "Manufacturing";
-  if (/(pet|dog|cat|vet|veterinary|animal)/.test(text)) return "Pet Care";
-  if (/(ai|artificial intelligence|machine learning|ml|llm|model|agent|automation|data)/.test(text)) return "AI";
-  if (/(software|saas|platform|app)/.test(text)) return "SaaS";
-  return raw || "Startup";
+  for (const text of [norm(raw), norm(startup.idea || "")]) {
+    if (!text) continue;
+    const match = SECTOR_RULES.find(([, pattern]) => pattern.test(text));
+    if (match) return match[0];
+  }
+  return raw || "SaaS";
 }
 
 function enforceStartupContext(sim, startup = {}) {
@@ -752,6 +759,7 @@ export async function simulateStartup(founder, startup) {
   
   // Assign a unique ID per simulation run so the Python engine randomizes the question deck
   startup = { ...startup, idea, id: `run_${Date.now()}_${Math.random().toString(36).slice(2)}` };
+  startup.sector = normalizeStartupIndustry(startup);
 
   try {
     const modelResult = await runSimulationModel({ action: "start", founder, startup });
