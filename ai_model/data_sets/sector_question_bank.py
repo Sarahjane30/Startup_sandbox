@@ -63,6 +63,24 @@ SECTOR_PROFILES = {
         "trust": "veterinary trust",
         "companies": ["Chewy", "Rover", "Trupanion", "PetDesk", "Dutch"],
     },
+    "Food Services": {
+        "buyer": "busy repeat customer",
+        "competitor": "delivery super-app",
+        "regulator": "food safety inspector",
+        "angel": "former DoorDash operator",
+        "investor": "consumer food-tech fund",
+        "trust": "food safety and freshness",
+        "companies": ["DoorDash", "HelloFresh", "Instacart", "Toast", "Sweetgreen"],
+    },
+    "Manufacturing": {
+        "buyer": "plant operations manager",
+        "competitor": "industrial automation incumbent",
+        "regulator": "workplace safety inspector",
+        "angel": "former Tesla manufacturing lead",
+        "investor": "industrial tech fund",
+        "trust": "production uptime",
+        "companies": ["Siemens", "Rockwell Automation", "Samsara", "Flexport", "Hadrian"],
+    },
     "SaaS": {
         "buyer": "operations manager",
         "competitor": "vertical SaaS incumbent",
@@ -73,6 +91,14 @@ SECTOR_PROFILES = {
         "companies": ["Salesforce", "HubSpot", "Monday.com", "Notion", "Linear"],
     },
 }
+
+
+SECTOR_ALIASES = {"Education": "EdTech"}
+
+
+def canonical_sector(sector):
+    name = SECTOR_ALIASES.get(sector, sector)
+    return name if name in SECTOR_PROFILES else "SaaS"
 
 
 THEMES = [
@@ -166,7 +192,7 @@ def _options(theme, profile):
 
 
 def build_sector_questions(sector):
-    profile = SECTOR_PROFILES.get(sector) or SECTOR_PROFILES["SaaS"]
+    profile = SECTOR_PROFILES[canonical_sector(sector)]
     questions = []
     for theme, context_template, title in THEMES:
         for variant in range(1, 5):
@@ -220,7 +246,7 @@ def resolve_question(question, answer_id):
 
 def final_report(agent, history, startup, deck):
     sector = agent.sector
-    profile = SECTOR_PROFILES.get(sector) or SECTOR_PROFILES["SaaS"]
+    profile = SECTOR_PROFILES[canonical_sector(sector)]
     skills = []
     if agent.investor_confidence < 45:
         skills.append("Fundraising narrative and investor objection handling")

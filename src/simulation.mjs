@@ -1,5 +1,5 @@
 import { Type } from "@google/genai";
-import { ai } from "./config.mjs";
+import { GEMINI_TIMEOUT_MS, HAS_GEMINI_KEY, ai } from "./config.mjs";
 import { runSimulationModel } from "./pythonEngines.mjs";
 import { norm, safeText } from "./utils.mjs";
 
@@ -140,20 +140,28 @@ function startupSimSchema() {
   };
 }
 
+function withDeadline(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 async function generateFounderSimulation(prompt) {
-  const maxRetries = 3;
+  const maxRetries = 2;
   const baseDelay = 1000;
   
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      const response = await ai.models.generateContent({
+      const response = await withDeadline(ai.models.generateContent({
         model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
           responseSchema: startupSimSchema()
         }
-      });
+      }), GEMINI_TIMEOUT_MS, "Gemini simulation");
       return JSON.parse(response.text);
     } catch (err) {
       const isLastAttempt = attempt === maxRetries - 1;
@@ -292,7 +300,7 @@ Rules for customizing questions:
       questionDeck: rewrittenDeck
     };
   } catch (err) {
-    console.error("Gemini Deck Customization Error, falling back to original:", err);
+    console.error("Gemini Deck Customization Error, falling back to original:", err?.message || err);
     return {
       tagline: startupIdea,
       questionDeck: questionDeck || []
@@ -332,7 +340,7 @@ Rules:
     });
     return JSON.parse(response.text) || [];
   } catch (err) {
-    console.error("Gemini Pre-generation Error, falling back to original:", err);
+    console.error("Gemini Pre-generation Error, falling back to original:", err?.message || err);
     return [];
   }
 }
@@ -352,19 +360,26 @@ function compactSimState(state) {
   };
 }
 
+const SECTOR_RULES = [
+  ["Education", /\b(education|edtech|students?|schools?|teachers?|tutor\w*|learning|courses?|exams?)\b/],
+  ["Healthcare", /\b(health\w*|medical|patients?|clinics?|doctors?|nurses?|therapy)\b/],
+  ["Fintech", /\b(fintech|finance|banks?|banking|payments?|invoic\w*|accounting|tax|insurance|loans?)\b/],
+  ["Retail", /\b(retail|e-?commerce|commerce|shops?|stores?|marketplace|merchants?)\b/],
+  ["Food Services", /\b(food|restaurants?|meals?|kitchens?|hospitality|cafes?|grocer\w*|recipes?)\b/],
+  ["Manufacturing", /\b(manufacturing|factor(y|ies)|industrial|logistics|supply chain|hardware)\b/],
+  ["Pet Care", /\b(pets?|dogs?|cats?|vets?|veterinary|animals?)\b/],
+  ["AI", /\b(ai|artificial intelligence|machine learning|ml|llms?|agents?)\b/],
+  ["SaaS", /\b(software|saas|platform|apps?)\b/]
+];
+
 function normalizeStartupIndustry(startup = {}) {
   const raw = safeText(startup.industry);
-  const text = norm(raw || startup.idea || "");
-  if (/(education|edtech|student|school|teacher|tutor|learning|course|exam)/.test(text)) return "Education";
-  if (/(health|healthcare|medical|patient|clinic|doctor|nurse|therapy)/.test(text)) return "Healthcare";
-  if (/(fintech|finance|bank|payment|invoice|accounting|tax|insurance|loan)/.test(text)) return "Fintech";
-  if (/(retail|commerce|shop|store|marketplace|merchant)/.test(text)) return "Retail";
-  if (/(food|restaurant|meal|kitchen|hospitality|cafe)/.test(text)) return "Food Services";
-  if (/(manufacturing|factory|industrial|logistics|supply chain|hardware)/.test(text)) return "Manufacturing";
-  if (/(pet|dog|cat|vet|veterinary|animal)/.test(text)) return "Pet Care";
-  if (/(ai|artificial intelligence|machine learning|ml|llm|model|agent|automation|data)/.test(text)) return "AI";
-  if (/(software|saas|platform|app)/.test(text)) return "SaaS";
-  return raw || "Startup";
+  for (const text of [norm(raw), norm(startup.idea || "")]) {
+    if (!text) continue;
+    const match = SECTOR_RULES.find(([, pattern]) => pattern.test(text));
+    if (match) return match[0];
+  }
+  return raw || "SaaS";
 }
 
 function enforceStartupContext(sim, startup = {}) {
@@ -691,6 +706,45 @@ function fallbackAdvanceSimulation(state, choiceId) {
   };
 }
 
+// Gemini rewrites (tagline, sector-specific question deck, month scenarios) take tens of seconds,
+// so the first month is served from the local engine and the rewrites are merged into later months.
+const ENRICHMENT_TTL_MS = 3 * 60 * 60 * 1000;
+const geminiEnrichment = new Map();
+
+function startGeminiEnrichment(startup, founder, questionDeck) {
+  if (!HAS_GEMINI_KEY || !startup?.id) return;
+  const now = Date.now();
+  for (const [key, entry] of geminiEnrichment) {
+    if (entry.expires < now) geminiEnrichment.delete(key);
+  }
+  const entry = { expires: now + ENRICHMENT_TTL_MS, value: null };
+  geminiEnrichment.set(startup.id, entry);
+  const months = Array.isArray(questionDeck) && questionDeck.length ? questionDeck.length : 12;
+  Promise.all([
+    generateTaglineAndCustomDeck(startup, founder, questionDeck),
+    pregenerateAllScenariosWithGemini(startup, startup.tagline || startup.idea, months)
+  ]).then(([customized, scenarios]) => {
+    entry.value = {
+      tagline: customized?.tagline || "",
+      questionDeck: Array.isArray(customized?.questionDeck) && customized.questionDeck.length ? customized.questionDeck : null,
+      pregeneratedScenarios: Array.isArray(scenarios) ? scenarios : []
+    };
+  }).catch((err) => console.warn(`Gemini simulation enrichment skipped: ${err?.message || err}`));
+}
+
+function applyGeminiEnrichment(state) {
+  const runId = state?.startup?.id;
+  const enrichment = runId ? geminiEnrichment.get(runId)?.value : null;
+  if (!enrichment || (state.pregeneratedScenarios || []).length) return state;
+  const next = { ...state, pregeneratedScenarios: enrichment.pregeneratedScenarios };
+  if (enrichment.questionDeck) next.questionDeck = enrichment.questionDeck;
+  if (enrichment.tagline) {
+    next.modelState = { ...state.modelState, tagline: enrichment.tagline };
+    next.startup = { ...state.startup, tagline: enrichment.tagline };
+  }
+  return next;
+}
+
 export async function simulateStartup(founder, startup) {
   const inferredIdea = [
     safeText(startup?.industry) && `${safeText(startup.industry)} startup`,
@@ -705,52 +759,11 @@ export async function simulateStartup(founder, startup) {
   
   // Assign a unique ID per simulation run so the Python engine randomizes the question deck
   startup = { ...startup, idea, id: `run_${Date.now()}_${Math.random().toString(36).slice(2)}` };
+  startup.sector = normalizeStartupIndustry(startup);
 
   try {
     const modelResult = await runSimulationModel({ action: "start", founder, startup });
-    
-    if (modelResult) {
-      try {
-        const customized = await generateTaglineAndCustomDeck(startup, founder, modelResult.questionDeck);
-        
-        // Update tagline
-        if (modelResult.modelState) {
-          modelResult.modelState.tagline = customized.tagline;
-        }
-        modelResult.startup = { ...modelResult.startup, tagline: customized.tagline };
-
-        // Update question deck
-        modelResult.questionDeck = customized.questionDeck;
-
-        // Update Month 1's strategic question
-        if (modelResult.strategicQuestion) {
-          const updatedQ = customized.questionDeck.find(q => q.id === modelResult.strategicQuestion.id);
-          if (updatedQ) {
-            modelResult.strategicQuestion = updatedQ;
-          }
-        }
-
-        // Pre-generate all month scenarios
-        const simLength = modelResult.questionDeck ? modelResult.questionDeck.length : 12;
-        const pregeneratedScenarios = await pregenerateAllScenariosWithGemini(
-          startup,
-          customized.tagline,
-          simLength
-        );
-        modelResult.pregeneratedScenarios = pregeneratedScenarios;
-        
-        // Customize Month 1 round scenario
-        if (modelResult.round && pregeneratedScenarios.length > 0) {
-          const customizedScenario = pregeneratedScenarios[0];
-          modelResult.round.title = customizedScenario.title || modelResult.round.title;
-          modelResult.round.narrative = customizedScenario.narrative || modelResult.round.narrative;
-          modelResult.round.randomEvent = customizedScenario.randomEvent || modelResult.round.randomEvent;
-          modelResult.round.events = [modelResult.round.narrative, modelResult.round.randomEvent].filter(Boolean);
-        }
-      } catch (geminiErr) {
-        console.error("Failed to customize simulation with Gemini:", geminiErr);
-      }
-    }
+    if (modelResult) startGeminiEnrichment(startup, founder, modelResult.questionDeck);
 
     return enrichSimulationData(enforceStartupContext(modelResult, startup));
   } catch (err) {
@@ -801,6 +814,7 @@ export async function advanceSimulation(state, choiceId, allocation, strategicAn
   const chosen = (compactState.round?.choices || []).find((c) => c.id === choiceId) || { id: "BUDGET", label: "Operating budget", allocation };
 
   if (state?.modelState && state?.modelScenario) {
+    state = applyGeminiEnrichment(state);
     try {
       const modelResult = await runSimulationModel({ action: "decision", state, choiceId, allocation, strategicAnswer, actorDecision });
       
