@@ -1,8 +1,8 @@
 // Isometric "startup campus" rendered on <canvas>. Each operating-budget
 // department is a building on a platform, fed by pipes from a central cash core.
 (() => {
-  const TEAL = "#2ee6b6";
-  const TEAL_RGB = "46,230,182";
+  const TEAL = "#4f8eff";
+  const TEAL_RGB = "79,142,255";
   const EVENT_COLORS = { funding: "250,204,21", crisis: "248,113,113", growth: "52,211,153", milestone: "167,139,250" };
 
   const DEPTS = [
@@ -131,11 +131,11 @@
   }
 
   const PALETTES = {
-    platform: { top: "#2a2e35", left: "#1d2025", right: "#16191d" },
-    concrete: { top: "#4a515c", left: "#363b44", right: "#2a2e35" },
-    glass: { top: "#56708a", left: "#2f4256", right: "#243444" },
-    dark: { top: "#3a4049", left: "#2a2f37", right: "#1f2329" },
-    teal: { top: "#3fe9c0", left: "#1f9c80", right: "#16775f" },
+    platform: { top: "#161d2e", left: "#0f1422", right: "#0b0f1a" },
+    concrete: { top: "#3a4560", left: "#283149", right: "#1e2539" },
+    glass: { top: "#4f6fa8", left: "#26406e", right: "#1c3157" },
+    dark: { top: "#2b3448", left: "#1d2436", right: "#161c2b" },
+    teal: { top: "#7aa8ff", left: "#2f6bff", right: "#2453c4" },
   };
 
   function deptShare(key) {
@@ -283,7 +283,7 @@
       ctx.fill();
       ctx.restore();
     }
-    box(ctx, dept.x - s, dept.y - s, s * 2, s * 2, 0, 6, active ? { top: "#1f3a35", left: "#163029", right: "#11241f" } : PALETTES.platform, {
+    box(ctx, dept.x - s, dept.y - s, s * 2, s * 2, 0, 6, active ? { top: "#18284d", left: "#121f3d", right: "#0e1830" } : PALETTES.platform, {
       edge: active || hovered ? `rgba(${TEAL_RGB},0.95)` : "rgba(255,255,255,0.08)",
       edgeWidth: active ? 1.6 : 1,
     });
@@ -318,7 +318,7 @@
       const pts = pipePath(dept).map(([x, y]) => project(x, y, 0));
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.strokeStyle = "#0d0f12";
+      ctx.strokeStyle = "#05070d";
       ctx.lineWidth = 7;
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -405,11 +405,11 @@
     const color = state.dead ? "248,113,113" : TEAL_RGB;
 
     ctx.save();
-    ctx.fillStyle = "#16191d";
+    ctx.fillStyle = "#0a0e18";
     ctx.beginPath();
     ctx.ellipse(cx, cy + 6, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#23272e";
+    ctx.fillStyle = "#141b2d";
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -440,8 +440,8 @@
     ctx.shadowColor = `rgba(${color},0.9)`;
     ctx.shadowBlur = 30;
     const g = ctx.createRadialGradient(cx, discY - r * 0.3, r * 0.1, cx, discY, r);
-    g.addColorStop(0, state.dead ? "#fca5a5" : "#7ff5d6");
-    g.addColorStop(1, state.dead ? "#b91c1c" : "#14a37f");
+    g.addColorStop(0, state.dead ? "#fca5a5" : "#a9c8ff");
+    g.addColorStop(1, state.dead ? "#b91c1c" : "#2f6bff");
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(cx, discY, r, 0, Math.PI * 2);
@@ -456,7 +456,7 @@
     ctx.setLineDash([]);
 
     const s = r / 18;
-    ctx.fillStyle = "#0b1512";
+    ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     ctx.moveTo(cx + 2 * s, discY - 11 * s);
     ctx.lineTo(cx - 6 * s, discY + 2 * s);
@@ -479,7 +479,7 @@
     const h = 10 + lines.length * 15;
     const left = Math.max(6, Math.min(state.width - w - 6, x - w / 2));
     const top = Math.max(6, y - h);
-    ctx.fillStyle = highlight ? "rgba(20,38,34,0.95)" : "rgba(22,25,29,0.92)";
+    ctx.fillStyle = highlight ? "rgba(14,24,50,0.95)" : "rgba(8,12,22,0.92)";
     ctx.strokeStyle = highlight ? `rgba(${TEAL_RGB},0.8)` : "rgba(255,255,255,0.1)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -490,7 +490,7 @@
     ctx.fillRect(left + 9, top + 10, 6, 6);
     lines.forEach((line, i) => {
       ctx.font = i === 0 ? "600 11px Inter, system-ui, sans-serif" : "500 10.5px Inter, system-ui, sans-serif";
-      ctx.fillStyle = i === 0 ? "#e8ecef" : "#9aa3ad";
+      ctx.fillStyle = i === 0 ? "#eef2ff" : "#9aa8c7";
       ctx.fillText(line, left + 21, top + 17 + i * 15);
     });
     return { left, top, w, h };
@@ -533,8 +533,8 @@
 
   function drawGround(ctx) {
     const g = ctx.createRadialGradient(state.width / 2, state.height * 0.55, 20, state.width / 2, state.height * 0.55, state.width * 0.7);
-    g.addColorStop(0, "#1e2227");
-    g.addColorStop(1, "#121417");
+    g.addColorStop(0, "#0e1528");
+    g.addColorStop(1, "#03050a");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, state.width, state.height);
     const N = 9;
@@ -570,7 +570,7 @@
       ctx.font = "700 13px Inter, system-ui, sans-serif";
       const w = ctx.measureText(state.banner.text).width + 28;
       const x = state.width / 2 - w / 2;
-      ctx.fillStyle = "rgba(18,20,23,0.92)";
+      ctx.fillStyle = "rgba(6,10,20,0.92)";
       ctx.strokeStyle = `rgba(${state.banner.color},0.9)`;
       ctx.beginPath();
       ctx.roundRect ? ctx.roundRect(x, 14, w, 30, 15) : ctx.rect(x, 14, w, 30);

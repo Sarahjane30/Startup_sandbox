@@ -16,7 +16,18 @@ function decodeHtml(text) {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&#x27;/g, "'")
-    .replace(/&#x2F;/g, "/");
+    .replace(/&#x2F;/g, "/")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)));
+}
+
+function truncateWords(value, max) {
+  const text = safeText(value);
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:-]+$/, "")}…`;
 }
 
 function slugify(value) {
@@ -191,11 +202,14 @@ export function parseGoogleNewsFeed(xml) {
     .map((item) => {
       const title = tagValue(item, "title");
       const source = tagValue(item, "source") || "Google News";
-      const description = stripTags(decodeHtml(tagValue(item, "description")));
+      const name = normalizeGoogleTitle(title);
+      let description = stripTags(decodeHtml(tagValue(item, "description")));
+      if (source && description.endsWith(source)) description = description.slice(0, -source.length).trim();
+      const echoesTitle = !description || name.toLowerCase().startsWith(description.slice(0, 40).toLowerCase()) || description.toLowerCase().startsWith(name.slice(0, 40).toLowerCase());
       return {
         rank: null,
-        name: normalizeGoogleTitle(title),
-        tagline: description || `Recent launch coverage from ${source}.`,
+        name: truncateWords(name, 110),
+        tagline: echoesTitle ? `Recent launch coverage from ${source}.` : truncateWords(description, 180),
         categories: ["Google News", "Recent Launch"],
         comments: null,
         upvotes: null,

@@ -1006,9 +1006,9 @@ function renderCharts(data) {
     return chart;
   };
 
-  usersChartInst = createChart(usersChartInst, "usersChart", "Users", chartData.users, "rgba(46,230,182,1)");
+  usersChartInst = createChart(usersChartInst, "usersChart", "Users", chartData.users, "rgba(79,142,255,1)");
   revenueChartInst = createChart(revenueChartInst, "revenueChart", "Revenue", chartData.revenue, "rgba(250,204,21,1)");
-  runwayChartInst = createChart(runwayChartInst, "runwayChart", "Runway", chartData.runway, "rgba(56,189,248,1)");
+  runwayChartInst = createChart(runwayChartInst, "runwayChart", "Runway", chartData.runway, "rgba(125,211,252,1)");
   equityChartInst = createChart(
     equityChartInst,
     "equityChart",
