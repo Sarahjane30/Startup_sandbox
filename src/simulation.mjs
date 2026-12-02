@@ -292,7 +292,7 @@ Rules for customizing questions:
       questionDeck: rewrittenDeck
     };
   } catch (err) {
-    console.error("Gemini Deck Customization Error, falling back to original:", err);
+    console.error("Gemini Deck Customization Error, falling back to original:", err?.message || err);
     return {
       tagline: startupIdea,
       questionDeck: questionDeck || []
@@ -332,7 +332,7 @@ Rules:
     });
     return JSON.parse(response.text) || [];
   } catch (err) {
-    console.error("Gemini Pre-generation Error, falling back to original:", err);
+    console.error("Gemini Pre-generation Error, falling back to original:", err?.message || err);
     return [];
   }
 }

@@ -1,0 +1,6 @@
+# Extra libraries used only by the offline training/data-generation scripts.
+# Not needed to run the app.
+-r requirements.txt
+ctgan
+sentence-transformers
+matplotlib

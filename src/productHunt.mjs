@@ -233,6 +233,8 @@ export async function getProductHuntLaunches() {
     } catch {
       const xml = await fetchText("https://www.producthunt.com/feed", {
         Accept: "application/atom+xml,application/xml,text/xml"
+      }).catch((err) => {
+        throw new Error(`Product Hunt is unreachable from this network (${err.message}).`);
       });
       launches = parseProductHuntFeed(xml);
       source = "product-hunt-feed";

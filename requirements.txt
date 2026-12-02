@@ -1,0 +1,10 @@
+# Runtime dependencies for the Python engines spawned by the Node server
+# (ai_model/data_sets/training/predict_startup_ml.py and the .pkl models it loads).
+# Install with: python -m pip install -r requirements.txt
+# Floors are chosen so every package has prebuilt wheels for Python 3.14 on Windows.
+numpy>=2.3.3
+pandas>=2.3.3
+scipy>=1.16.2
+scikit-learn>=1.8.0,<1.9  # models were pickled with 1.8.x
+joblib>=1.4
+xgboost>=3.2,<3.3  # models were pickled with 3.2.x
