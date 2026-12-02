@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="vendor/chart.umd.min.js"></script>
 </head>
-<body>
+<body class="sim-theme">
   <div class="cursor-glow" id="cursorGlow"></div>
   <div class="noise"></div>
   <div class="glow glow-1"></div>
@@ -186,75 +186,73 @@
       </div>
     </section>
 
-    <section id="simResults" style="display:none;">
+    <section id="simResults" class="sim-dashboard" style="display:none;">
 
       <div id="simHud" class="sim-hud"></div>
 
-      <!-- Summary banner -->
-      <div id="simSummaryBanner" class="card span-3" style="margin-bottom: 16px; border-color: rgba(79,142,255,0.3); background: linear-gradient(145deg, rgba(79,142,255,0.08), var(--bg-card));">
-        <div class="card-label primary-label">SIMULATION SUMMARY</div>
-        <p id="simSummaryText" class="card-text" style="font-size: 1.05rem;"></p>
-        <p id="simPatternMatch" class="card-text" style="font-size: 0.88rem; color: var(--accent); margin-top: 10px; font-style: italic; display: none;"></p>
+      <div class="dash-main">
+        <div class="dash-panel dash-stage">
+          <div class="dash-panel-head">
+            <span>Startup world</span>
+            <small>Hover a building to inspect it, click to edit its budget</small>
+          </div>
+          <div class="world-wrap"><canvas id="simWorld" aria-label="Isometric view of your startup campus"></canvas></div>
+          <p id="simSummaryText" class="dash-summary"></p>
+          <div class="dash-stat-row" id="simMetricsGrid"></div>
+        </div>
+        <aside class="dash-side">
+          <div id="simVitals" class="dash-panel"></div>
+          <div id="simBudgetMix" class="dash-panel"></div>
+        </aside>
       </div>
 
-      <!-- Top metrics -->
-      <div class="sim-grid" id="simMetricsGrid" style="margin-bottom: 24px;"></div>
-
-      <!-- Live Dashboard (visible stats) -->
       <div id="simVisibleStats" style="display:none;"></div>
 
-      <div id="coachPanel" style="margin-bottom: 32px;"></div>
+      <div id="coachPanel" class="dash-block"></div>
 
-      <div id="worldPanel" style="display:none; margin-bottom: 32px;"></div>
-
-      <!-- Startup timeline -->
-      <div class="section-eyebrow" style="margin-top: 32px; margin-bottom: 18px;">// CURRENT MONTH</div>
-      <div id="simTimeline" class="timeline"></div>
-
-      <!-- Decision Choices (interactive) -->
-      <div id="simChoices" style="display:none; margin-top: 32px;"></div>
-
-      <!-- Founder Lesson -->
-      <div id="simLesson" style="display:none; margin-top: 32px;"></div>
-
-      <!-- Journey History -->
-      <div id="simHistory" style="display:none; margin-top: 32px;"></div>
-
-      <!-- Charts -->
-      <div class="section-eyebrow" style="margin-top: 48px; margin-bottom: 12px;">// SIMULATION TELEMETRY</div>
-      <div class="chart-legend">
-        <span><i class="marker-dot is-funding"></i>Funding</span>
-        <span><i class="marker-dot is-crisis"></i>Crisis</span>
-        <span><i class="marker-dot is-growth"></i>Growth spike</span>
-        <span><i class="marker-dot is-milestone"></i>Milestone</span>
+      <div class="dash-block">
+        <div class="dash-section-title">Current month</div>
+        <div id="simTimeline" class="timeline"></div>
       </div>
-      <div class="sim-grid">
-        <div class="sim-card">
-          <div class="sim-card-title">USER GROWTH</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="usersChart"></canvas>
+
+      <div id="simChoices" class="dash-block" style="display:none;"></div>
+
+      <div id="simLesson" class="dash-block" style="display:none;"></div>
+
+      <div id="simHistory" class="dash-block" style="display:none;"></div>
+
+      <div class="dash-block">
+        <div class="dash-section-title">Telemetry</div>
+        <div class="chart-legend">
+          <span><i class="marker-dot is-funding"></i>Funding</span>
+          <span><i class="marker-dot is-crisis"></i>Crisis</span>
+          <span><i class="marker-dot is-growth"></i>Growth spike</span>
+          <span><i class="marker-dot is-milestone"></i>Milestone</span>
+        </div>
+        <div class="dash-charts">
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Users</span></div>
+            <div class="chart-box"><canvas id="usersChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Revenue / mo</span></div>
+            <div class="chart-box"><canvas id="revenueChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Runway</span></div>
+            <div class="chart-box"><canvas id="runwayChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Equity kept</span></div>
+            <div class="chart-box"><canvas id="equityChart"></canvas></div>
           </div>
         </div>
-        <div class="sim-card">
-          <div class="sim-card-title">REVENUE GROWTH</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="revenueChart"></canvas>
-          </div>
-        </div>
-        <div class="sim-card">
-          <div class="sim-card-title">DILUTION</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="equityChart"></canvas>
-          </div>
-        </div>
-        <div class="sim-card">
-          <div class="sim-card-title">RUNWAY</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="runwayChart"></canvas>
-          </div>
-        </div>
-        <article class="sim-card">
-          <div class="sim-card-title">ENGINE STACK</div>
+      </div>
+
+      <div class="dash-block dash-bottom">
+        <div id="worldPanel" style="display:none;"></div>
+        <article class="dash-panel">
+          <div class="dash-panel-head"><span>Engine stack</span></div>
           <div id="founderLog"></div>
         </article>
       </div>
@@ -295,6 +293,7 @@
   <div id="monthReveal" class="month-reveal" role="dialog" aria-modal="true" aria-labelledby="monthRevealTitle" hidden></div>
 
   <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="simWorld.js"></script>
   <script src="Simulation.js"></script>
 </body>
 </html>

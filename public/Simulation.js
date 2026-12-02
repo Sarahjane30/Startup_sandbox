@@ -471,6 +471,8 @@ function renderChoices(data) {
     const allocated = $("budgetAllocated");
     const warning = $("budgetWarning");
     if (allocated) allocated.textContent = formatMoney(total);
+    window.SimWorld?.setAllocation(allocation);
+    renderBudgetMix(categories, allocation);
     if (warning) {
       warning.textContent = total > Number(visible.cash || 0)
         ? "Over cash balance; engine will scale it down."
@@ -1004,15 +1006,15 @@ function renderCharts(data) {
     return chart;
   };
 
-  usersChartInst = createChart(usersChartInst, "usersChart", "Users", chartData.users, "rgba(34,197,94,1)");
-  revenueChartInst = createChart(revenueChartInst, "revenueChart", "Revenue", chartData.revenue, "rgba(249,115,22,1)");
-  runwayChartInst = createChart(runwayChartInst, "runwayChart", "Runway", chartData.runway, "rgba(79,142,255,1)");
+  usersChartInst = createChart(usersChartInst, "usersChart", "Users", chartData.users, "rgba(46,230,182,1)");
+  revenueChartInst = createChart(revenueChartInst, "revenueChart", "Revenue", chartData.revenue, "rgba(250,204,21,1)");
+  runwayChartInst = createChart(runwayChartInst, "runwayChart", "Runway", chartData.runway, "rgba(56,189,248,1)");
   equityChartInst = createChart(
     equityChartInst,
     "equityChart",
     "Equity",
     chartData.equity || chartData.equityLeft || chartData.health,
-    "rgba(234,179,8,1)"
+    "rgba(167,139,250,1)"
   );
 }
 
@@ -1332,6 +1334,14 @@ function downloadSimReport() {
 // GAME HUD + MONTH REVEAL
 // ─────────────────────────────────────────────
 
+const HUD_ICONS = {
+  cash: '<path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/>',
+  runwayMonths: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.7 3 2.5 3.5 5.2"/>',
+  revenue: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  healthScore: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+};
+
 const HUD_STATS = [
   { key: "cash", label: "Cash", format: (n) => formatMoney(n) },
   { key: "runwayMonths", label: "Runway", format: (n, v) => `${n.toFixed(1)}${v.runwayCapped ? "+" : ""} mo` },
@@ -1339,6 +1349,10 @@ const HUD_STATS = [
   { key: "revenue", label: "Revenue / mo", format: (n) => formatMoney(n) },
   { key: "healthScore", label: "Health", format: (n) => `${Math.round(n)}/100` },
 ];
+
+function hudIcon(key) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HUD_ICONS[key] || ""}</svg>`;
+}
 
 function animateNumber(el, from, to, format) {
   const start = performance.now();
@@ -1383,8 +1397,11 @@ function renderHud(data) {
     <div class="hud-stats">
       ${HUD_STATS.map((stat) => `
         <div class="hud-stat" data-hud-key="${stat.key}">
-          <span>${stat.label}</span>
-          <strong></strong>
+          <i class="hud-icon">${hudIcon(stat.key)}</i>
+          <div>
+            <span>${stat.label}</span>
+            <strong></strong>
+          </div>
         </div>`).join("")}
     </div>
     <div id="hudStatus" class="hud-status"></div>
@@ -1489,6 +1506,93 @@ document.addEventListener("keydown", (event) => {
 });
 
 // ─────────────────────────────────────────────
+// DASHBOARD: WORLD CANVAS, VITALS, BUDGET MIX
+// ─────────────────────────────────────────────
+
+function renderWorld(data) {
+  const world = window.SimWorld;
+  const canvas = $("simWorld");
+  if (!world || !canvas) return;
+  world.mount(canvas);
+  world.onSelect = (key) => {
+    const range = document.querySelector(`.budget-range[data-budget-key="${key}"]`);
+    const row = range?.closest(".budget-row");
+    if (!row) return;
+    row.scrollIntoView({ behavior: "smooth", block: "center" });
+    row.classList.remove("is-flash");
+    void row.offsetWidth;
+    row.classList.add("is-flash");
+    range.focus({ preventScroll: true });
+  };
+  world.update({
+    categories: data.operatingBudget?.categories || [],
+    visible: data.visible || {},
+    teamSize: data.visible?.teamSize || data.founder?.teamSize,
+    ended: isEnded(data),
+    dead: isEnded(data) && data.status !== "completed",
+  });
+}
+
+function renderVitals(data) {
+  const panel = $("simVitals");
+  if (!panel) return;
+  const v = data.visible || {};
+  const rows = [
+    { label: "Survival odds", value: v.survivalProbability, suffix: "%" },
+    { label: "Investor interest", value: v.investorInterest },
+    { label: "Retention", value: v.retention, suffix: "%" },
+    { label: "Team morale", value: v.morale },
+    { label: "Founder stress", value: v.founderStress, bad: true },
+    { label: "Tech debt", value: v.technicalDebt, bad: true },
+    { label: "Risk", value: v.riskScore, bad: true },
+  ];
+  panel.innerHTML = `
+    <div class="dash-panel-head"><span>Company vitals</span></div>
+    <div class="vital-list">
+      ${rows.map((row) => {
+        const n = clamp(row.value);
+        const level = row.bad ? (n > 65 ? "is-bad" : n > 40 ? "is-warn" : "is-good") : (n < 35 ? "is-bad" : n < 55 ? "is-warn" : "is-good");
+        return `
+          <div class="vital-row ${level}">
+            <div class="vital-top"><span>${escapeHtml(row.label)}</span><strong>${row.value == null ? "--" : `${Math.round(n)}${row.suffix || ""}`}</strong></div>
+            <div class="vital-bar"><i style="width:${n}%"></i></div>
+          </div>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+function renderBudgetMix(categories = [], allocation = null) {
+  const panel = $("simBudgetMix");
+  if (!panel) return;
+  if (!categories.length) {
+    panel.style.display = "none";
+    return;
+  }
+  panel.style.display = "block";
+  const amounts = categories.map((c) => ({
+    key: c.key,
+    label: c.label,
+    amount: Number(allocation ? allocation[c.key] : c.amount) || 0,
+  }));
+  const total = amounts.reduce((sum, c) => sum + c.amount, 0);
+  panel.innerHTML = `
+    <div class="dash-panel-head"><span>Budget mix</span><small>${formatMoney(total)} / month</small></div>
+    <div class="mix-list">
+      ${amounts.map((c) => {
+        const pct = total ? Math.round((c.amount / total) * 100) : 0;
+        return `
+          <div class="mix-row">
+            <span>${escapeHtml(c.label)}</span>
+            <div class="mix-bar"><i style="width:${pct}%"></i></div>
+            <strong>${pct}%</strong>
+          </div>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+// ─────────────────────────────────────────────
 // RENDER HIDDEN METRICS
 // ─────────────────────────────────────────────
 
@@ -1562,6 +1666,9 @@ function renderSim(data) {
   }
 
   renderHud(data);
+  renderWorld(data);
+  renderVitals(data);
+  renderBudgetMix(data.operatingBudget?.categories || []);
   renderMetrics(data);
   renderHiddenMetrics(data);
   renderAgentNotification(data);
@@ -1659,6 +1766,14 @@ async function advanceSimulation(allocation, strategicAnswer, actorDecision = nu
     selectedActorDecision = null;
 
     renderSim(data);
+    const markers = journeyMarkers(entry);
+    if (isEnded(data) && data.status !== "completed") {
+      window.SimWorld?.pulse("crisis", "Startup shut down");
+    } else if (markers.length) {
+      window.SimWorld?.pulse(markers[0].type, markers.map((m) => m.label).join(" + "));
+    } else {
+      window.SimWorld?.pulse("growth", `Month ${entry.month} resolved`);
+    }
     showMonthReveal(entry, data);
 
     setStatus(
