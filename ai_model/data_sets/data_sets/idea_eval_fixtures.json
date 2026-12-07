@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "purpose": "Small labeled idea set for checking score direction and advice quality after validation changes.",
+  "fixtures": [
+    {
+      "id": "vague-pet-ai",
+      "idea": "ai for pet owners",
+      "expect": {
+        "maxScore": 70,
+        "decisionIncludes": ["NICHE", "PROVE", "REBUILD", "DROP"],
+        "sector": "pet_care",
+        "adviceMustMentionAny": ["pet", "vet", "triage", "clinic"]
+      }
+    },
+    {
+      "id": "sharp-pet-triage",
+      "idea": "AI triage for dog owners that routes urgent symptoms to a local vet clinic, sold through clinic partnerships with human review for scary cases",
+      "expect": {
+        "minScore": 55,
+        "sector": "pet_care",
+        "adviceMustMentionAny": ["vet", "clinic", "triage", "interview"]
+      }
+    },
+    {
+      "id": "vague-fintech",
+      "idea": "an AI app for money",
+      "expect": {
+        "maxScore": 65,
+        "decisionIncludes": ["NICHE", "PROVE", "REBUILD", "DROP"],
+        "sector": "finance",
+        "adviceMustMentionAny": ["finance", "fintech", "payment", "invoice", "bank", "loan", "money"]
+      }
+    },
+    {
+      "id": "sharp-fintech",
+      "idea": "Automated invoice reconciliation for dental clinics that syncs with QuickBooks and flags unpaid claims for office managers",
+      "expect": {
+        "minScore": 55,
+        "sector": "finance",
+        "adviceMustMentionAny": ["pilot", "workflow", "invoice", "compliance", "accounting"]
+      }
+    },
+    {
+      "id": "vague-edtech",
+      "idea": "AI tutor for everyone",
+      "expect": {
+        "maxScore": 65,
+        "decisionIncludes": ["NICHE", "PROVE", "REBUILD", "DROP"],
+        "adviceMustMentionAny": ["teacher", "school", "budget", "pilot", "student"]
+      }
+    },
+    {
+      "id": "sharp-edtech",
+      "idea": "Weekly grading assistant for high-school English teachers that turns rubric scores into parent-ready feedback and sells through department pilots",
+      "expect": {
+        "minScore": 55,
+        "sector": "education",
+        "adviceMustMentionAny": ["teacher", "pilot", "school", "budget"]
+      }
+    }
+  ]
+}

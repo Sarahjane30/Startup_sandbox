@@ -423,22 +423,23 @@ function buildDomainVariants(idea, sector, topFailure, topSuccess, topReference,
   const advice = getSectorAdvice(sector);
   const benchmark = topReference?.name || topSuccess?.name || publicContext[0]?.title || "the closest live comparable";
   const failureLesson = sectorRelevantFailureLesson(sector, topFailure, advice?.fatalMistakes?.[0] || "scaling before figuring out retention");
+  const failureName = safeText(topFailure?.name) || "the nearest failed peer";
   const packWedges = (advice?.wedges || []).filter(Boolean);
 
-  if (packWedges.length >= 4) {
-    return [
-      `${packWedges[0]}. Explicitly avoid "${failureLesson}".`,
-      `${packWedges[1]}. Acquire through ${useCase.channel} and benchmark retention against ${benchmark}.`,
-      `${packWedges[2]}.`,
-      `${packWedges[3]}.`
-    ];
-  }
+  // Evidence-first: lead with matched failure + user wedge, then sector pack angles.
+  const evidenceLead = `Evidence wedge: rebuild around "${useCase.wedge}" and explicitly invert ${failureName}'s failure mode ("${failureLesson}").`;
+  const distribution = packWedges[1]
+    || `Distribution-first version: acquire users through ${useCase.channel}, then benchmark retention against ${benchmark}.`;
+  const premium = packWedges[2]
+    || `Premium version: sell a paid monthly navigator for super-users or extreme-need customers in this segment.`;
+  const moat = packWedges[3]
+    || `Data-moat version: collect structured usage and outcome data so the product improves beyond a generic wrapper.`;
 
   return [
-    `Trust-first version: build a high-trust wedge and explicitly avoid "${failureLesson}" with escalation rules and human review for scary cases.`,
-    `Distribution-first version: acquire users through ${useCase.channel}, then benchmark retention against ${benchmark}.`,
-    `Premium version: sell a paid monthly navigator for super-users or extreme-need customers in this segment.`,
-    `Data-moat version: collect structured usage and outcome data so the product improves beyond a generic wrapper.`
+    evidenceLead,
+    `${packWedges[0] ? packWedges[0] : "Trust-first version: add escalation rules and human review for scary cases"}. Keep avoiding "${failureLesson}".`,
+    `${distribution}. Benchmark against ${benchmark}.`,
+    `${premium} ${moat}`.trim()
   ];
 }
 
@@ -460,33 +461,43 @@ function sectorRelevantFailureLesson(sector, topFailure, fallback) {
     : fallback;
 }
 
-function buildDomainExperiments(idea, sector, variants) {
+function buildDomainExperiments(idea, sector, variants, topFailure = null) {
   const useCase = ideaUseCase(idea, sector);
   const advice = getSectorAdvice(sector);
-  const packExperiments = (advice?.experiments || []).filter(Boolean).slice(0, 3);
-  if (packExperiments.length) {
-    const withAb = [...packExperiments];
-    if (withAb.length >= 3 && variants?.[0]) {
-      withAb[2] = `${withAb[2]} Compare that against the broad pitch: "${variants[0]}".`;
-    }
-    return withAb;
+  const packExperiments = (advice?.experiments || []).filter(Boolean).slice(0, 2);
+  const failureLesson = sectorRelevantFailureLesson(sector, topFailure, advice?.fatalMistakes?.[0] || "scaling before retention");
+  const failureName = safeText(topFailure?.name);
+
+  const evidenceExperiment = failureName
+    ? `Evidence test: design a 2-week pilot that would have prevented "${failureName}" (${failureLesson}). Success = paid commitment, not signups.`
+    : `Evidence test: run a 2-week pilot for "${useCase.wedge}" where success = paid commitment, not signups.`;
+
+  const experiments = [evidenceExperiment, ...packExperiments].slice(0, 3);
+  while (experiments.length < 3) {
+    experiments.push(
+      experiments.length === 1
+        ? `Interview 10 ${useCase.buyer}s about last week's workaround and budget before demoing anything.`
+        : `A/B your broad pitch against "${variants?.[0] || useCase.wedge}". Measure booked calls.`
+    );
   }
-  return [
-    `The Customer Interrogation: Interview 10 ${useCase.buyer}s. Force them to rank their exact pain, current workaround, and budget before you even show the product.`,
-    `The Wizard of Oz: Manually deliver ${useCase.wedge} for 3 paying customers behind the scenes before you build any automation.`,
-    `The Harsh A/B Test: Pit broad AI positioning against "${variants[0]}". Don't measure email signups—measure qualified booked calls.`
-  ];
+  if (variants?.[0]) {
+    experiments[experiments.length - 1] = `${experiments[experiments.length - 1]} Compare against: "${variants[0]}".`;
+  }
+  return experiments;
 }
 
-function buildMistakePredictor(idea, sector, riskList) {
+function buildMistakePredictor(idea, sector, riskList, topFailure = null) {
   const useCase = ideaUseCase(idea, sector);
   const advice = getSectorAdvice(sector);
   const topMistake = advice?.fatalMistakes?.[0];
-  const secondMistake = advice?.fatalMistakes?.[1];
+  const failureLesson = sectorRelevantFailureLesson(sector, topFailure, "");
+  const failureBit = topFailure?.name && failureLesson
+    ? ` Nearest failure (${topFailure.name}): ${failureLesson}.`
+    : "";
   if (topMistake) {
-    return `Your fatal mistake will be: ${topMistake}${secondMistake ? ` Also watch for: ${secondMistake}.` : ""} Narrow to ${useCase.wedge}. Dataset red flag: ${riskList}.`;
+    return `Your fatal mistake will be: ${topMistake}.${failureBit} Narrow to ${useCase.wedge}. Dataset red flag: ${riskList}.`;
   }
-  return `Your fatal mistake will be staying too broad. A generic ${sector} wrapper is trivial to ignore and trivial to copy. Narrow your focus to ${useCase.wedge}, prove it works, and watch out for this dataset red flag: ${riskList}.`;
+  return `Your fatal mistake will be staying too broad.${failureBit} Narrow to ${useCase.wedge}. Dataset red flag: ${riskList}.`;
 }
 
 function buildCopycatMoat(idea, sector, successList, failureList, referenceList, publicList, publicContext = []) {
@@ -523,8 +534,8 @@ function extractIdeaQueries(idea, features = {}) {
 }
 
 const IDEA_SECTOR_KEYWORDS = {
-  pet_care: ["pet", "pets", "dog", "dogs", "cat", "cats", "veterinary", "vet", "animal", "grooming"],
-  finance: ["finance", "fintech", "bank", "loan", "insurance", "payment", "wallet", "invest", "credit", "accounting", "invoice", "invoices", "cash flow", "cashflow", "bill", "bills", "payroll", "bookkeeping", "tax"],
+  pet_care: ["pet", "pets", "dog", "dogs", "cat", "cats", "veterinary", "vet", "animal", "grooming", "petcare"],
+  finance: ["finance", "fintech", "bank", "loan", "insurance", "payment", "wallet", "invest", "credit", "accounting", "invoice", "invoices", "cash flow", "cashflow", "bill", "bills", "payroll", "bookkeeping", "tax", "money", "cash", "banking"],
   health_care: ["health", "medical", "doctor", "hospital", "patient", "clinic", "medicine", "therapy", "diagnosis"],
   education: ["education", "school", "student", "teacher", "learn", "course", "tutor", "exam", "edtech"],
   retail: ["retail", "shop", "store", "commerce", "marketplace", "delivery", "fashion", "consumer"],
@@ -1056,8 +1067,8 @@ function buildMlIdeaAnalysis(idea, ml) {
     : "No extra public-source context was needed or available.";
   const refinedIdeas = [
     `${variants[0]} Benchmark purely against ${topReference?.name || topSuccess?.name || "the closest reference"}—stop comparing yourself to generic AI wrappers.`,
-    `${variants[3]} Package this entirely around a paid outcome. If your conversion is worse than the failed ${topFailure?.name || "comparable startup"}, you are dead.`,
-    `${variants[4]} If your data moat isn't strong enough to protect against ${topRisk?.risk || "the top risk"}, don't even start.`
+    `${variants[2] || variants[1]} Package this around a paid outcome. If conversion is worse than failed ${topFailure?.name || "comparable startup"}, stop.`,
+    `${variants[3] || variants[1]} If your moat cannot defend against ${topRisk?.risk || "the top risk"}, do not scale yet.`
   ];
 
   return {
@@ -1075,18 +1086,22 @@ function buildMlIdeaAnalysis(idea, ml) {
       ? `The Anti-Failure Pivot: Invert the ${topFailure.name} failure (${topFailure.whyFailed || topFailure.takeaway}). Build the absolute smallest paid product that proves the opposite is true.`
       : `The Brutal Pivot: Turn the idea into exactly ${sectorUseCase.wedge}, and force sales through ${sectorUseCase.channel}.`,
     copycatRisk: buildCopycatMoat(idea, sector, successList, failureList, referenceList, publicList, publicContext),
-    liveExperiments: buildDomainExperiments(idea, sector, variants),
-    mistakePredictor: buildMistakePredictor(idea, sector, riskList),
+    liveExperiments: buildDomainExperiments(idea, sector, variants, topFailure),
+    mistakePredictor: buildMistakePredictor(idea, sector, riskList, topFailure),
     hiddenOpportunity: (() => {
       const advice = getSectorAdvice(sector);
+      const evidenceBit = topFailure?.name
+        ? ` Use ${topFailure.name}'s post-mortem as the constraint.`
+        : "";
       if (advice?.hiddenOpportunity) {
-        return topSuccess?.name
-          ? `${advice.hiddenOpportunity} Benchmark against ${topSuccess.name}, not a generic ${sector} category.`
-          : advice.hiddenOpportunity;
+        const peer = topReference?.name || topSuccess?.name;
+        return peer
+          ? `${advice.hiddenOpportunity} Benchmark against ${peer}.${evidenceBit}`
+          : `${advice.hiddenOpportunity}${evidenceBit}`;
       }
       return topSuccess?.name
-        ? `The Stealth Wedge: Use ${topSuccess.name} as the benchmark, but pick a painfully narrow customer and a desperate job-to-be-done. Do not compete as a generic ${sector} product.`
-        : `The Bleeding Neck: The strongest opportunity is ${sectorUseCase.wedge} because it sits next to an urgent, high-budget pain instead of a casual nice-to-have.`;
+        ? `The Stealth Wedge: Use ${topSuccess.name} as the benchmark, but pick a painfully narrow customer and a desperate job-to-be-done. Do not compete as a generic ${sector} product.${evidenceBit}`
+        : `The Bleeding Neck: The strongest opportunity is ${sectorUseCase.wedge} because it sits next to an urgent, high-budget pain instead of a casual nice-to-have.${evidenceBit}`;
     })(),
     advancedFeedback: {
       verdict: decision,
@@ -1098,6 +1113,7 @@ function buildMlIdeaAnalysis(idea, ml) {
       referenceComparables: referenceMatches,
       publicContext,
       sectorRisks: riskPatterns,
+      scoreDrivers: ml.scoreDrivers || null,
       sectorAdvice: getSectorAdvice(sector)
         ? {
             sector: sectorAdviceKey(sector),
@@ -1118,6 +1134,7 @@ function buildMlIdeaAnalysis(idea, ml) {
       modelPredictions: ml.modelPredictions || {},
       ensembleWeights: ml.ensembleWeights || {},
       weightSelection: ml.weightSelection || null,
+      scoreDrivers: ml.scoreDrivers || null,
       calibratedScore: score,
       scoreDetails,
       features,

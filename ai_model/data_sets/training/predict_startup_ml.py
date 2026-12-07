@@ -60,6 +60,9 @@ SECTOR_KEYWORDS = {
         "payroll",
         "bookkeeping",
         "tax",
+        "money",
+        "cash",
+        "banking",
     ],
     "health_care": [
         "health",
@@ -133,9 +136,9 @@ SECTOR_KEYWORDS = {
         "veterinary",
         "vet",
         "animal",
-        "owner",
-        "owners",
         "grooming",
+        "petcare",
+        "pet tech",
     ],
 }
 
@@ -146,10 +149,12 @@ def clean_text(value: object) -> str:
 
 def infer_sector_group(text: str) -> str:
     lower = text.lower()
-    scores = {
-        sector: sum(1 for keyword in keywords if keyword in lower)
-        for sector, keywords in SECTOR_KEYWORDS.items()
-    }
+    scores = {}
+    for sector, keywords in SECTOR_KEYWORDS.items():
+        raw = sum(1 for keyword in keywords if keyword in lower)
+        # Prefer specific verticals over the catch-all "information"/"ai" bucket on ties.
+        weight = 0.45 if sector == "information" else 1.0
+        scores[sector] = raw * weight
     best_sector, best_score = max(scores.items(), key=lambda item: item[1])
     return best_sector if best_score > 0 else "information"
 
@@ -162,6 +167,19 @@ def normalize_sector(value: object) -> str:
         if any(keyword in text for keyword in keywords):
             return sector
     return text.split("|")[0].strip().replace(" ", "_")[:40]
+
+
+# Rare/inferred sectors that the CTGAN-XGBoost one-hot never saw.
+# Keep the rich sector for retrieval/advice, but map for tabular inference.
+MODEL_SECTOR_REMAP = {
+    "pet_care": "retail",
+    "unknown": "information",
+}
+
+
+def model_sector_group(sector: str) -> str:
+    key = clean_text(sector).lower().replace(" ", "_")
+    return MODEL_SECTOR_REMAP.get(key, key or "information")
 
 
 def parse_money(text: str) -> float:
@@ -193,6 +211,93 @@ def parse_company_age(text: str) -> float:
     return 1.0
 
 
+def idea_text_signals(idea: str) -> dict:
+    """Lightweight text features so the score reacts to idea quality, not only tabular fields."""
+    text = clean_text(idea)
+    lower = text.lower()
+    tokens = sorted(keyword_tokens(text))
+    has_customer = any(
+        marker in lower
+        for marker in (
+            " for ",
+            "students",
+            "owners",
+            "teams",
+            "teachers",
+            "founders",
+            "clinics",
+            "merchants",
+            "patients",
+            "parents",
+        )
+    )
+    has_problem = any(
+        marker in lower
+        for marker in (
+            "problem",
+            "pain",
+            "struggle",
+            "manual",
+            "slow",
+            "expensive",
+            "triage",
+            "automate",
+            "reduce",
+            "manage",
+            "track",
+        )
+    )
+    has_outcome = any(
+        marker in lower
+        for marker in (
+            "so they",
+            "increase",
+            "reduce",
+            "save",
+            "book",
+            "pay",
+            "faster",
+            "cheaper",
+            "measurable",
+            "retain",
+        )
+    )
+    has_moat = any(
+        marker in lower
+        for marker in (
+            "data",
+            "proprietary",
+            "workflow",
+            "integration",
+            "network",
+            "compliance",
+            "outcome",
+        )
+    )
+    has_ai = any(marker in lower for marker in ("ai", "artificial intelligence", "llm", "chatbot", "machine learning"))
+    vague_ai = has_ai and not has_moat and not has_problem and len(tokens) < 8
+    specificity = max(0.0, min(1.0, (len(tokens) - 3) / 14))
+    quality = 0.42
+    quality += 0.12 if has_customer else -0.10
+    quality += 0.12 if has_problem else -0.08
+    quality += 0.10 if has_outcome else -0.05
+    quality += 0.08 if has_moat else 0.0
+    quality += 0.10 * specificity
+    quality -= 0.14 if vague_ai else 0.0
+    quality = max(0.05, min(0.95, quality))
+    return {
+        "tokenCount": len(tokens),
+        "specificity": round(specificity, 3),
+        "hasCustomer": has_customer,
+        "hasProblem": has_problem,
+        "hasOutcome": has_outcome,
+        "hasMoat": has_moat,
+        "hasAi": has_ai,
+        "vagueAi": vague_ai,
+        "quality": round(quality, 3),
+    }
+
+
 def build_features(payload: dict) -> dict:
     idea = clean_text(payload.get("idea"))
     funding = payload.get("funding_total_usd", payload.get("fundingTotalUsd"))
@@ -203,15 +308,19 @@ def build_features(payload: dict) -> dict:
     sector_group = clean_text(payload.get("sector_group") or payload.get("sectorGroup"))
     if not sector_group:
         sector_group = infer_sector_group(idea)
+    sector_group = normalize_sector(sector_group)
 
     funding_total_usd = max(0.0, funding_total_usd)
     company_age = max(0.0, min(100.0, company_age))
+    text_signals = idea_text_signals(idea)
 
     return {
         "funding_total_usd": funding_total_usd,
         "company_age": company_age,
         "sector_group": sector_group,
+        "model_sector_group": model_sector_group(sector_group),
         "funding_log1p": math.log1p(funding_total_usd),
+        "textSignals": text_signals,
     }
 
 
@@ -291,7 +400,13 @@ def tfidf_prune(idea: str, rows: pd.DataFrame, text_column: str, max_rows: int =
     return picked.sort_values("_prune_score", ascending=False).head(max_rows).drop(columns=["_prune_score"])
 
 
-def nearest_rows(idea: str, rows: pd.DataFrame, text_column: str, limit: int = 3) -> pd.DataFrame:
+def nearest_rows(
+    idea: str,
+    rows: pd.DataFrame,
+    text_column: str,
+    limit: int = 3,
+    sector_boost_terms: set[str] | None = None,
+) -> pd.DataFrame:
     if rows.empty:
         return rows
     rows = tfidf_prune(idea, rows, text_column)
@@ -306,10 +421,40 @@ def nearest_rows(idea: str, rows: pd.DataFrame, text_column: str, limit: int = 3
         vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), min_df=1)
         matrix = vectorizer.fit_transform([idea] + corpus)
         scores = cosine_similarity(matrix[0:1], matrix[1:]).ravel()
+
+    boost_terms = sector_boost_terms or set()
+    if boost_terms:
+        boosted = []
+        for text, score in zip(corpus, scores):
+            hits = len(boost_terms.intersection(keyword_tokens(text)))
+            boosted.append(float(score) + min(0.12, hits * 0.03))
+        scores = np.asarray(boosted, dtype=float)
+        method = f"{method}+sector_boost"
+
     picked = rows.copy()
     picked["similarity"] = scores
     picked["similarity_method"] = method
     return picked.sort_values("similarity", ascending=False).head(limit)
+
+
+def success_search_text(row: pd.Series) -> str:
+    name = clean_text(row.get("company_name"))
+    sector = clean_text(row.get("sector"))
+    sector_group = clean_text(row.get("sector_group"))
+    sector_terms = " ".join(SECTOR_KEYWORDS.get(sector_group, [])[:8])
+    return f"{name} {sector} {sector_group} {sector_terms}".strip()
+
+
+def failure_search_text(row: pd.Series) -> str:
+    return " ".join(
+        [
+            clean_text(row.get("Name")),
+            clean_text(row.get("Sector")),
+            clean_text(row.get("What They Did")),
+            clean_text(row.get("Why They Failed")),
+            clean_text(row.get("Takeaway")),
+        ]
+    )
 
 
 def keyword_tokens(text: str) -> set[str]:
@@ -483,49 +628,40 @@ def find_comparables(idea: str, features: dict) -> dict:
     if sector_failure.empty:
         sector_failure = failure_df.copy()
 
-    sector_success["search_text"] = (
-        sector_success["company_name"].fillna("")
-        + " "
-        + sector_success["sector"].fillna("")
-    )
-    sector_failure["search_text"] = (
-        sector_failure["Name"].fillna("")
-        + " "
-        + sector_failure["Sector"].fillna("")
-        + " "
-        + sector_failure["What They Did"].fillna("")
-        + " "
-        + sector_failure["Why They Failed"].fillna("")
-        + " "
-        + sector_failure["Takeaway"].fillna("")
-    )
+    sector_success = sector_success.copy()
+    sector_failure = sector_failure.copy()
+    sector_success["search_text"] = sector_success.apply(success_search_text, axis=1)
+    sector_failure["search_text"] = sector_failure.apply(failure_search_text, axis=1)
+    boost_terms = set(SECTOR_KEYWORDS.get(sector_group, []))
 
-    if len(sector_success) < 5:
+    # Thin or name-only sector slices get a token-overlap top-up from the full corpus.
+    if len(sector_success) < 8:
         all_success = success_df.copy()
-        all_success["search_text"] = (
-            all_success["company_name"].fillna("")
-            + " "
-            + all_success["sector"].fillna("")
-        )
-        sector_success = token_prefilter(all_success, "search_text", idea)
+        all_success["search_text"] = all_success.apply(success_search_text, axis=1)
+        sector_success = token_prefilter(all_success, "search_text", idea, max_rows=160)
 
-    if len(sector_failure) < 3:
+    if len(sector_failure) < 5:
         all_failure = failure_df.copy()
-        all_failure["search_text"] = (
-            all_failure["Name"].fillna("")
-            + " "
-            + all_failure["Sector"].fillna("")
-            + " "
-            + all_failure["What They Did"].fillna("")
-            + " "
-            + all_failure["Why They Failed"].fillna("")
-            + " "
-            + all_failure["Takeaway"].fillna("")
-        )
-        sector_failure = token_prefilter(all_failure, "search_text", idea)
+        all_failure["search_text"] = all_failure.apply(failure_search_text, axis=1)
+        sector_failure = token_prefilter(all_failure, "search_text", idea, max_rows=160)
 
-    nearest_success = nearest_rows(idea, sector_success, "search_text")
-    nearest_failure = nearest_rows(idea, sector_failure, "search_text")
+    nearest_success = nearest_rows(idea, sector_success, "search_text", sector_boost_terms=boost_terms)
+    best_success_sim = float(nearest_success["similarity"].max()) if not nearest_success.empty else 0.0
+    if best_success_sim < 0.04:
+        all_success = success_df.copy()
+        all_success["search_text"] = all_success.apply(success_search_text, axis=1)
+        widened = token_prefilter(all_success, "search_text", idea, max_rows=160)
+        if not widened.empty:
+            nearest_success = nearest_rows(idea, widened, "search_text", sector_boost_terms=boost_terms)
+
+    nearest_failure = nearest_rows(idea, sector_failure, "search_text", sector_boost_terms=boost_terms)
+    best_failure_sim = float(nearest_failure["similarity"].max()) if not nearest_failure.empty else 0.0
+    if best_failure_sim < 0.04:
+        all_failure = failure_df.copy()
+        all_failure["search_text"] = all_failure.apply(failure_search_text, axis=1)
+        widened_fail = token_prefilter(all_failure, "search_text", idea, max_rows=160)
+        if not widened_fail.empty:
+            nearest_failure = nearest_rows(idea, widened_fail, "search_text", sector_boost_terms=boost_terms)
 
     success_examples = []
     for _, row in nearest_success.iterrows():
@@ -555,11 +691,28 @@ def find_comparables(idea: str, features: dict) -> dict:
             }
         )
 
+    reference_examples = retrieve_reference_matches(idea, sector_group)
+    best_success_sim = max([float(x.get("similarity") or 0) for x in success_examples] or [0.0])
+    # When tabular success rows are weak (common for niche sectors), promote strong YC/AI refs.
+    if best_success_sim < 0.05 and reference_examples:
+        for ref in reference_examples[:3]:
+            success_examples.append(
+                {
+                    "name": ref.get("name"),
+                    "sector": ref.get("sector") or ref.get("sourceFile"),
+                    "funding": ref.get("batch") or "reference",
+                    "companyAge": None,
+                    "similarity": ref.get("similarity"),
+                    "similarityMethod": f"reference:{ref.get('similarityMethod')}",
+                }
+            )
+        success_examples = sorted(success_examples, key=lambda item: float(item.get("similarity") or 0), reverse=True)[:3]
+
     return {
         "sectorGroup": sector_group,
         "successfulMatches": success_examples,
         "failureMatches": failure_examples,
-        "referenceMatches": retrieve_reference_matches(idea, sector_group),
+        "referenceMatches": reference_examples,
         "sectorRiskPatterns": top_risk_patterns(sector_failure_labeled),
         "sampleSizes": {
             "successRows": int(len(sector_success)),
@@ -798,6 +951,57 @@ def resolve_ensemble_weights(ensemble_models: dict) -> dict[str, float]:
     }
 
 
+def apply_text_evidence_adjustment(base_probability: float, features: dict, comparables: dict) -> dict:
+    """Blend tabular ensemble output with idea-text quality and nearest-neighbor evidence."""
+    signals = features.get("textSignals") or idea_text_signals("")
+    success_matches = comparables.get("successfulMatches") or []
+    failure_matches = comparables.get("failureMatches") or []
+    reference_matches = comparables.get("referenceMatches") or []
+    risk_patterns = comparables.get("sectorRiskPatterns") or []
+
+    best_success = max([float(x.get("similarity") or 0) for x in success_matches] or [0.0])
+    best_reference = max([float(x.get("similarity") or 0) for x in reference_matches] or [0.0])
+    best_failure = max([float(x.get("similarity") or 0) for x in failure_matches] or [0.0])
+    best_positive = max(best_success, best_reference)
+    primary_risk = float((risk_patterns[0] or {}).get("rate") or 0) if risk_patterns else 0.0
+
+    quality = float(signals.get("quality") or 0.5)
+    drivers = []
+    adjustment = 0.0
+
+    quality_delta = (quality - 0.55) * 0.18
+    adjustment += quality_delta
+    drivers.append({"factor": "idea_text_quality", "delta": round(quality_delta, 4), "detail": f"quality={quality:.2f}"})
+
+    evidence_delta = min(0.08, best_positive * 0.25)
+    adjustment += evidence_delta
+    drivers.append({"factor": "positive_comparables", "delta": round(evidence_delta, 4), "detail": f"bestPositive={best_positive:.3f}"})
+
+    failure_delta = -min(0.10, best_failure * 0.30 + primary_risk * 0.04)
+    adjustment += failure_delta
+    drivers.append({"factor": "failure_evidence", "delta": round(failure_delta, 4), "detail": f"bestFailure={best_failure:.3f}, risk={primary_risk:.2f}"})
+
+    if signals.get("vagueAi"):
+        adjustment -= 0.05
+        drivers.append({"factor": "vague_ai_penalty", "delta": -0.05, "detail": "generic AI wording without problem/moat"})
+    if signals.get("hasCustomer") and signals.get("hasProblem"):
+        adjustment += 0.02
+        drivers.append({"factor": "clear_customer_problem", "delta": 0.02, "detail": "customer + problem language present"})
+
+    adjusted = max(0.05, min(0.95, float(base_probability) + adjustment))
+    return {
+        "baseProbability": float(base_probability),
+        "adjustment": round(adjustment, 4),
+        "adjustedProbability": adjusted,
+        "drivers": drivers,
+        "evidence": {
+            "bestPositiveSimilarity": round(best_positive, 3),
+            "bestFailureSimilarity": round(best_failure, 3),
+            "primaryRiskRate": round(primary_risk, 3),
+        },
+    }
+
+
 def predict(payload: dict) -> dict:
     model_path = Path(payload.get("model_path") or DEFAULT_MODEL)
     artifact_key = str(model_path)
@@ -814,20 +1018,26 @@ def predict(payload: dict) -> dict:
     )
 
     features = build_features(payload)
-    row = pd.DataFrame([{column: features.get(column, np.nan) for column in input_columns}])
+    model_features = {
+        **features,
+        "sector_group": features.get("model_sector_group") or model_sector_group(features.get("sector_group")),
+    }
+    row = pd.DataFrame([{column: model_features.get(column, np.nan) for column in input_columns}])
     transformed = preprocessor.transform(row)
     xgboost_probability = float(model.predict_proba(transformed)[0][1])
     ensemble_models = load_or_train_ensemble_models(artifact_key, artifact, input_columns)
     random_forest_probability = float(ensemble_models["models"]["random_forest"].predict_proba(transformed)[0][1])
     ann_probability = float(ensemble_models["models"]["ann"].predict_proba(transformed)[0][1])
     weights = resolve_ensemble_weights(ensemble_models)
-    success_probability = float(
+    blended_probability = float(
         (xgboost_probability * weights["xgboost"])
         + (random_forest_probability * weights["random_forest"])
         + (ann_probability * weights["ann"])
     )
-    prediction = int(success_probability >= threshold)
     comparables = find_comparables(clean_text(payload.get("idea")), features)
+    score_breakdown = apply_text_evidence_adjustment(blended_probability, features, comparables)
+    success_probability = float(score_breakdown["adjustedProbability"])
+    prediction = int(success_probability >= threshold)
 
     return {
         "prediction": prediction,
@@ -837,6 +1047,7 @@ def predict(payload: dict) -> dict:
         "threshold": threshold,
         "ensembleWeights": weights,
         "weightSelection": ensemble_models.get("weightSelection"),
+        "scoreDrivers": score_breakdown,
         "modelPredictions": {
             "xgboost": {
                 "successProbability": xgboost_probability,
@@ -855,7 +1066,11 @@ def predict(payload: dict) -> dict:
             },
             "cosineSimilarity": {
                 "role": ensemble_models["roles"]["cosine_similarity"],
-                "method": "tfidf cosine similarity",
+                "method": "tfidf cosine similarity + sector boost",
+            },
+            "tabularBlend": {
+                "successProbability": blended_probability,
+                "role": "Weighted XGBoost + RF + ANN before text/evidence adjustment.",
             },
         },
         "features": features,

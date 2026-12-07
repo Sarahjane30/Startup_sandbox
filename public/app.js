@@ -43,11 +43,60 @@ const ui = {
   ideaExperiments: $("ideaExperiments"),
   ideaMistakes: $("ideaMistakes"),
   ideaOpportunity: $("ideaOpportunity"),
+  ideaScoreBreakdown: $("ideaScoreBreakdown"),
   chartCard: $("chartCard"),
   phGrid: $("phGrid"),
   phStatus: $("phStatus"),
   phRefreshBtn: $("phRefreshBtn"),
 };
+
+function renderScoreBreakdown(analysis) {
+  const el = ui.ideaScoreBreakdown;
+  if (!el) return;
+  const ml = analysis?.ml || {};
+  const drivers = ml.scoreDrivers?.drivers || analysis?.advancedFeedback?.scoreDrivers?.drivers || [];
+  const weights = ml.ensembleWeights || {};
+  const preds = ml.modelPredictions || {};
+  const comps = ml.comparables || analysis?.advancedFeedback || {};
+  const success = (comps.successfulMatches || analysis?.advancedFeedback?.successComparables || []).slice(0, 2);
+  const failures = (comps.failureMatches || analysis?.advancedFeedback?.failureComparables || []).slice(0, 2);
+
+  if (!drivers.length && !Object.keys(weights).length) {
+    el.style.display = "none";
+    el.innerHTML = "";
+    return;
+  }
+
+  const weightLine = ["xgboost", "random_forest", "ann"]
+    .map((key) => {
+      const label = key === "random_forest" ? "RF" : key === "xgboost" ? "XGB" : "ANN";
+      const w = weights[key];
+      const p = preds[key === "random_forest" ? "randomForest" : key]?.successProbability;
+      if (w == null) return null;
+      return `${label} ${(Number(w) * 100).toFixed(0)}%${p != null ? ` @ ${(Number(p) * 100).toFixed(0)}` : ""}`;
+    })
+    .filter(Boolean)
+    .join(" · ");
+
+  const driverLines = drivers.map((d) => {
+    const delta = Number(d.delta || 0);
+    const sign = delta >= 0 ? "+" : "";
+    return `<li><strong>${escapeHtml(d.factor)}</strong>: ${sign}${delta.toFixed(3)} <span style="opacity:.7">${escapeHtml(d.detail || "")}</span></li>`;
+  }).join("");
+
+  const compLine = [
+    success.length ? `Peers: ${success.map((x) => `${x.name} (${x.similarity})`).join(", ")}` : "",
+    failures.length ? `Failures: ${failures.map((x) => `${x.name} (${x.similarity})`).join(", ")}` : ""
+  ].filter(Boolean).join(" | ");
+
+  el.style.display = "block";
+  el.innerHTML = `
+    <div class="section-eyebrow">// WHY THIS SCORE</div>
+    <p style="margin:6px 0 8px; opacity:.85;">${escapeHtml(weightLine || "Ensemble weights unavailable")}</p>
+    ${driverLines ? `<ul style="margin:0; padding-left:18px;">${driverLines}</ul>` : ""}
+    ${compLine ? `<p style="margin:10px 0 0; opacity:.8;">${escapeHtml(compLine)}</p>` : ""}
+  `;
+}
 
 function setStatus(msg) { if (ui.status) ui.status.textContent = msg; }
 
@@ -388,6 +437,7 @@ function renderIdea(data) {
       .filter(Boolean)
       .join(" ");
   }
+  renderScoreBreakdown(a);
 
   if (ui.ideaMutations) {
     const items = (a.mutations || []).map(m => `<li style="margin-bottom:8px;">${m}</li>`).join("");
