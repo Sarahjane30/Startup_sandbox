@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import balanced_accuracy_score, roc_auc_score
+from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -19,6 +21,12 @@ DEFAULT_MODEL = ROOT / "models" / "ctgan_xgboost_strict_model.pkl"
 ENSEMBLE_MODEL = ROOT / "models" / "idea_validation_ensemble_models.pkl"
 DATA_DIR = ROOT / "data_sets"
 EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+ENSEMBLE_SCHEMA_VERSION = 2
+DEFAULT_ENSEMBLE_WEIGHTS = {
+    "xgboost": 0.5,
+    "random_forest": 0.25,
+    "ann": 0.25,
+}
 _EMBEDDING_MODEL = None
 USE_HF_EMBEDDINGS = False
 _ARTIFACT_CACHE: dict[str, dict] = {}
@@ -586,22 +594,7 @@ def load_training_rows(input_columns: list[str]) -> tuple[pd.DataFrame, pd.Serie
     return X, y
 
 
-def load_or_train_ensemble_models(artifact_key: str, artifact: dict, input_columns: list[str]) -> dict:
-    cache_key = f"{artifact_key}|{'|'.join(input_columns)}"
-    if cache_key in _ENSEMBLE_CACHE:
-        return _ENSEMBLE_CACHE[cache_key]
-
-    if ENSEMBLE_MODEL.exists():
-        try:
-            saved = joblib.load(ENSEMBLE_MODEL)
-            if saved.get("input_columns") == input_columns:
-                _ENSEMBLE_CACHE[cache_key] = saved
-                return saved
-        except Exception:
-            pass
-
-    X_train, y_train = load_training_rows(input_columns)
-    transformed = artifact["preprocessor"].transform(X_train)
+def _build_secondary_models() -> tuple[RandomForestClassifier, MLPClassifier]:
     rf = RandomForestClassifier(
         n_estimators=260,
         max_depth=9,
@@ -620,14 +613,160 @@ def load_or_train_ensemble_models(artifact_key: str, artifact: dict, input_colum
         max_iter=450,
         random_state=42,
     )
-    rf.fit(transformed, y_train)
-    ann.fit(transformed, y_train)
+    return rf, ann
+
+
+def learn_ensemble_weights(
+    y_true: np.ndarray,
+    xgb_prob: np.ndarray,
+    rf_prob: np.ndarray,
+    ann_prob: np.ndarray,
+    threshold: float,
+    step: float = 0.05,
+    min_weight: float = 0.1,
+    require_xgboost_primary: bool = True,
+) -> dict:
+    """Grid-search blend weights on a holdout set.
+
+    Maximizes balanced accuracy (important under class imbalance), with
+    ROC-AUC as a tie-breaker. Weights must sum to 1 and each model keeps at
+    least ``min_weight``. When ``require_xgboost_primary`` is true, XGBoost
+    must receive the largest (or tied-largest) share so the CTGAN-tuned model
+    remains the lead voter while RF/ANN weights are still data-driven.
+    """
+    best = {
+        "weights": dict(DEFAULT_ENSEMBLE_WEIGHTS),
+        "balanced_accuracy": -1.0,
+        "roc_auc": -1.0,
+        "candidatesEvaluated": 0,
+    }
+    y_true = np.asarray(y_true).astype(int)
+    xgb_prob = np.asarray(xgb_prob, dtype=float)
+    rf_prob = np.asarray(rf_prob, dtype=float)
+    ann_prob = np.asarray(ann_prob, dtype=float)
+
+    weight_values = np.round(np.arange(min_weight, 1.0 - 2 * min_weight + 1e-9, step), 4)
+    for wx in weight_values:
+        for wr in weight_values:
+            wa = round(1.0 - float(wx) - float(wr), 4)
+            if wa < min_weight - 1e-9 or wa > 1.0 - 2 * min_weight + 1e-9:
+                continue
+            if require_xgboost_primary and (wx + 1e-9 < wr or wx + 1e-9 < wa):
+                continue
+            blended = (wx * xgb_prob) + (wr * rf_prob) + (wa * ann_prob)
+            preds = (blended >= threshold).astype(int)
+            bal_acc = float(balanced_accuracy_score(y_true, preds))
+            try:
+                auc = float(roc_auc_score(y_true, blended))
+            except ValueError:
+                auc = 0.0
+            best["candidatesEvaluated"] += 1
+            better = bal_acc > best["balanced_accuracy"] + 1e-9 or (
+                abs(bal_acc - best["balanced_accuracy"]) <= 1e-9 and auc > best["roc_auc"] + 1e-9
+            )
+            if better:
+                best = {
+                    "weights": {
+                        "xgboost": float(wx),
+                        "random_forest": float(wr),
+                        "ann": float(wa),
+                    },
+                    "balanced_accuracy": bal_acc,
+                    "roc_auc": auc,
+                    "candidatesEvaluated": best["candidatesEvaluated"],
+                    "threshold": float(threshold),
+                    "selectionMetric": "balanced_accuracy",
+                    "tieBreakMetric": "roc_auc",
+                    "search": {
+                        "step": step,
+                        "minWeight": min_weight,
+                        "requireXgboostPrimary": require_xgboost_primary,
+                    },
+                }
+    return best
+
+
+def ensemble_is_current(saved: dict, input_columns: list[str]) -> bool:
+    return (
+        saved.get("schema_version") == ENSEMBLE_SCHEMA_VERSION
+        and saved.get("input_columns") == input_columns
+        and isinstance(saved.get("weights"), dict)
+        and {"xgboost", "random_forest", "ann"} <= set(saved["weights"])
+        and "random_forest" in (saved.get("models") or {})
+        and "ann" in (saved.get("models") or {})
+    )
+
+
+def load_or_train_ensemble_models(artifact_key: str, artifact: dict, input_columns: list[str]) -> dict:
+    cache_key = f"{artifact_key}|{'|'.join(input_columns)}|v{ENSEMBLE_SCHEMA_VERSION}"
+    if cache_key in _ENSEMBLE_CACHE:
+        return _ENSEMBLE_CACHE[cache_key]
+
+    if ENSEMBLE_MODEL.exists():
+        try:
+            saved = joblib.load(ENSEMBLE_MODEL)
+            if ensemble_is_current(saved, input_columns):
+                _ENSEMBLE_CACHE[cache_key] = saved
+                return saved
+        except Exception:
+            pass
+
+    X_all, y_all = load_training_rows(input_columns)
+    preprocessor = artifact["preprocessor"]
+    xgb_model = artifact["model"]
+    threshold = float(artifact.get("threshold", 0.5))
+
+    X_fit, X_val, y_fit, y_val = train_test_split(
+        X_all,
+        y_all,
+        test_size=0.2,
+        random_state=42,
+        stratify=y_all,
+    )
+    X_fit_t = preprocessor.transform(X_fit)
+    X_val_t = preprocessor.transform(X_val)
+    X_all_t = preprocessor.transform(X_all)
+
+    rf_fit, ann_fit = _build_secondary_models()
+    rf_fit.fit(X_fit_t, y_fit)
+    ann_fit.fit(X_fit_t, y_fit)
+
+    weight_report = learn_ensemble_weights(
+        y_true=y_val.to_numpy(),
+        xgb_prob=xgb_model.predict_proba(X_val_t)[:, 1],
+        rf_prob=rf_fit.predict_proba(X_val_t)[:, 1],
+        ann_prob=ann_fit.predict_proba(X_val_t)[:, 1],
+        threshold=threshold,
+    )
+
+    # Refit secondaries on all labeled rows for production inference.
+    rf, ann = _build_secondary_models()
+    rf.fit(X_all_t, y_all)
+    ann.fit(X_all_t, y_all)
 
     ensemble = {
+        "schema_version": ENSEMBLE_SCHEMA_VERSION,
         "input_columns": input_columns,
         "models": {
             "random_forest": rf,
             "ann": ann,
+        },
+        "weights": weight_report["weights"],
+        "weightSelection": {
+            "balancedAccuracy": weight_report["balanced_accuracy"],
+            "rocAuc": weight_report["roc_auc"],
+            "candidatesEvaluated": weight_report["candidatesEvaluated"],
+            "threshold": weight_report.get("threshold", threshold),
+            "selectionMetric": weight_report.get("selectionMetric"),
+            "tieBreakMetric": weight_report.get("tieBreakMetric"),
+            "search": weight_report.get("search"),
+            "holdoutSize": int(len(y_val)),
+            "note": (
+                "Weights were grid-searched on a stratified 20% holdout after fitting "
+                "RF/ANN on the remaining 80%, maximizing balanced accuracy with ROC-AUC "
+                "as tie-break, under the constraint that XGBoost stays primary "
+                "(weight >= RF and >= ANN). RF/ANN were then refit on all rows for inference."
+            ),
         },
         "roles": {
             "xgboost": "Primary CTGAN-balanced tabular success predictor.",
@@ -642,6 +781,21 @@ def load_or_train_ensemble_models(artifact_key: str, artifact: dict, input_colum
         pass
     _ENSEMBLE_CACHE[cache_key] = ensemble
     return ensemble
+
+
+def resolve_ensemble_weights(ensemble_models: dict) -> dict[str, float]:
+    weights = ensemble_models.get("weights") or DEFAULT_ENSEMBLE_WEIGHTS
+    wx = float(weights.get("xgboost", DEFAULT_ENSEMBLE_WEIGHTS["xgboost"]))
+    wr = float(weights.get("random_forest", DEFAULT_ENSEMBLE_WEIGHTS["random_forest"]))
+    wa = float(weights.get("ann", DEFAULT_ENSEMBLE_WEIGHTS["ann"]))
+    total = wx + wr + wa
+    if total <= 0:
+        return dict(DEFAULT_ENSEMBLE_WEIGHTS)
+    return {
+        "xgboost": wx / total,
+        "random_forest": wr / total,
+        "ann": wa / total,
+    }
 
 
 def predict(payload: dict) -> dict:
@@ -666,10 +820,11 @@ def predict(payload: dict) -> dict:
     ensemble_models = load_or_train_ensemble_models(artifact_key, artifact, input_columns)
     random_forest_probability = float(ensemble_models["models"]["random_forest"].predict_proba(transformed)[0][1])
     ann_probability = float(ensemble_models["models"]["ann"].predict_proba(transformed)[0][1])
+    weights = resolve_ensemble_weights(ensemble_models)
     success_probability = float(
-        (xgboost_probability * 0.5)
-        + (random_forest_probability * 0.25)
-        + (ann_probability * 0.25)
+        (xgboost_probability * weights["xgboost"])
+        + (random_forest_probability * weights["random_forest"])
+        + (ann_probability * weights["ann"])
     )
     prediction = int(success_probability >= threshold)
     comparables = find_comparables(clean_text(payload.get("idea")), features)
@@ -680,20 +835,22 @@ def predict(payload: dict) -> dict:
         "successProbability": success_probability,
         "failureProbability": 1.0 - success_probability,
         "threshold": threshold,
+        "ensembleWeights": weights,
+        "weightSelection": ensemble_models.get("weightSelection"),
         "modelPredictions": {
             "xgboost": {
                 "successProbability": xgboost_probability,
-                "weight": 0.5,
+                "weight": weights["xgboost"],
                 "role": ensemble_models["roles"]["xgboost"],
             },
             "randomForest": {
                 "successProbability": random_forest_probability,
-                "weight": 0.25,
+                "weight": weights["random_forest"],
                 "role": ensemble_models["roles"]["random_forest"],
             },
             "ann": {
                 "successProbability": ann_probability,
-                "weight": 0.25,
+                "weight": weights["ann"],
                 "role": ensemble_models["roles"]["ann"],
             },
             "cosineSimilarity": {

@@ -1031,6 +1031,8 @@ function buildMlIdeaAnalysis(idea, ml) {
       threshold: ml.threshold,
       prediction: ml.label,
       modelPredictions: ml.modelPredictions || {},
+      ensembleWeights: ml.ensembleWeights || {},
+      weightSelection: ml.weightSelection || null,
       calibratedScore: score,
       scoreDetails,
       features,
