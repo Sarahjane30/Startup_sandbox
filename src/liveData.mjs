@@ -41,7 +41,7 @@ function rankWikipediaCandidate(query, title, snippet) {
   return score;
 }
 
-async function getWikipediaSummaryFromTitle(title) {
+export async function getWikipediaSummaryFromTitle(title) {
   const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${normalizeTitle(title)}`;
   const s = await fetchJson(url);
   return {

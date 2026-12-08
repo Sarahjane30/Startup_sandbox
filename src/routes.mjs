@@ -1,6 +1,7 @@
 import http from "node:http";
 import { analyze } from "./companyAnalysis.mjs";
 import { analyzeIdeaText } from "./ideaAnalysis.mjs";
+import { improveAndRescoreIdea } from "./ideaImprove.mjs";
 import { generateLessonContent } from "./lessonContent.mjs";
 import { getProductHuntLaunches } from "./productHunt.mjs";
 import { runLearningEngine } from "./pythonEngines.mjs";
@@ -58,6 +59,28 @@ export function createAppServer() {
         generatedAt: new Date().toISOString(),
         idea,
         analysis: result
+      });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/improve-idea") {
+      let raw = "";
+      await new Promise((resolve, reject) => {
+        req.on("data", (chunk) => { raw += chunk; });
+        req.on("end", resolve);
+        req.on("error", reject);
+      });
+      const body = JSON.parse(raw || "{}");
+      const idea = safeText(body.idea);
+      if (!idea || idea.length < 10) {
+        return json(res, 400, { error: "Idea is too short. Add at least 10 characters." });
+      }
+      const result = await improveAndRescoreIdea(idea, body);
+      return json(res, 200, {
+        product: "Startup Sandbox",
+        mode: "improve-idea",
+        engine: "local-hybrid-startup-ml",
+        generatedAt: new Date().toISOString(),
+        ...result
       });
     }
 

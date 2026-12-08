@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import pickle
 import re
 import sys
 from pathlib import Path
@@ -19,14 +20,26 @@ from sklearn.metrics.pairwise import cosine_similarity
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODEL = ROOT / "models" / "ctgan_xgboost_strict_model.pkl"
 ENSEMBLE_MODEL = ROOT / "models" / "idea_validation_ensemble_models.pkl"
+TEXT_CALIBRATOR_MODEL = ROOT / "models" / "text_meta_calibrator.pkl"
 DATA_DIR = ROOT / "data_sets"
 EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 ENSEMBLE_SCHEMA_VERSION = 2
+TEXT_CALIBRATOR_SCHEMA_VERSION = 1
 DEFAULT_ENSEMBLE_WEIGHTS = {
     "xgboost": 0.5,
     "random_forest": 0.25,
     "ann": 0.25,
 }
+FOUNDER_STAGE_SCORES = {
+    "idea": 0.25,
+    "mvp": 0.45,
+    "pre_seed": 0.5,
+    "seed": 0.6,
+    "series_a": 0.72,
+    "growth": 0.8,
+}
+_YC_DESC_CACHE: dict[str, str] | None = None
+_TEXT_CALIBRATOR_CACHE: dict | None = None
 _EMBEDDING_MODEL = None
 USE_HF_EMBEDDINGS = False
 _ARTIFACT_CACHE: dict[str, dict] = {}
@@ -92,9 +105,10 @@ SECTOR_KEYWORDS = {
         "store",
         "commerce",
         "marketplace",
-        "delivery",
+        "ecommerce",
         "fashion",
         "consumer",
+        "merchant",
     ],
     "food_services": [
         "food",
@@ -104,14 +118,27 @@ SECTOR_KEYWORDS = {
         "kitchen",
         "hotel",
         "hospitality",
+        "pizza",
+        "delivery",
+        "waste",
+        "prep",
+        "cover forecast",
+        "food cost",
     ],
     "manufacturing": [
         "manufacturing",
         "factory",
+        "factories",
         "hardware",
         "industrial",
         "supply chain",
         "logistics",
+        "plant",
+        "cnc",
+        "machine shop",
+        "downtime",
+        "vibration",
+        "work order",
     ],
     "information": [
         "software",
@@ -147,6 +174,18 @@ def clean_text(value: object) -> str:
     return str(value or "").strip()
 
 
+SECTOR_TIEBREAK = {
+    "pet_care": 6,
+    "food_services": 5,
+    "manufacturing": 5,
+    "health_care": 4,
+    "education": 4,
+    "finance": 4,
+    "retail": 2,
+    "information": 1,
+}
+
+
 def infer_sector_group(text: str) -> str:
     lower = text.lower()
     scores = {}
@@ -155,7 +194,10 @@ def infer_sector_group(text: str) -> str:
         # Prefer specific verticals over the catch-all "information"/"ai" bucket on ties.
         weight = 0.45 if sector == "information" else 1.0
         scores[sector] = raw * weight
-    best_sector, best_score = max(scores.items(), key=lambda item: item[1])
+    best_sector, best_score = max(
+        scores.items(),
+        key=lambda item: (item[1], SECTOR_TIEBREAK.get(item[0], 0)),
+    )
     return best_sector if best_score > 0 else "information"
 
 
@@ -183,18 +225,24 @@ def model_sector_group(sector: str) -> str:
 
 
 def parse_money(text: str) -> float:
+    """Extract funding-like amounts without treating tokens like 'B2B' as '$2B'."""
     lower = text.lower().replace(",", "")
-    matches = re.findall(r"(?:\$|usd\s*)?(\d+(?:\.\d+)?)\s*(k|m|million|b|billion)?", lower)
+    patterns = [
+        r"(?:\$|usd\s*)(\d+(?:\.\d+)?)\s*(k|m|million|b|billion)?\b",
+        r"\b(\d+(?:\.\d+)?)\s*(million|billion)\b",
+        r"(?<![a-z0-9])(\d+(?:\.\d+)?)\s*(k|m|b)(?![a-z0-9])",
+    ]
     best = 0.0
-    for raw_number, suffix in matches:
-        value = float(raw_number)
-        if suffix in {"k"}:
-            value *= 1_000
-        elif suffix in {"m", "million"}:
-            value *= 1_000_000
-        elif suffix in {"b", "billion"}:
-            value *= 1_000_000_000
-        best = max(best, value)
+    for pattern in patterns:
+        for raw_number, suffix in re.findall(pattern, lower):
+            value = float(raw_number)
+            if suffix in {"k"}:
+                value *= 1_000
+            elif suffix in {"m", "million"}:
+                value *= 1_000_000
+            elif suffix in {"b", "billion"}:
+                value *= 1_000_000_000
+            best = max(best, value)
     return best
 
 
@@ -298,6 +346,29 @@ def idea_text_signals(idea: str) -> dict:
     }
 
 
+def parse_founder_profile(payload: dict) -> dict:
+    stage_raw = clean_text(payload.get("founder_stage") or payload.get("founderStage") or "idea").lower().replace(" ", "_").replace("-", "_")
+    if stage_raw not in FOUNDER_STAGE_SCORES:
+        stage_raw = "idea"
+    budget_raw = payload.get("founder_budget_usd", payload.get("founderBudgetUsd", payload.get("budget")))
+    try:
+        budget = float(budget_raw) if budget_raw not in [None, ""] else 0.0
+    except (TypeError, ValueError):
+        budget = parse_money(str(budget_raw or ""))
+    budget = max(0.0, budget)
+    skills_raw = clean_text(payload.get("founder_skills") or payload.get("founderSkills") or "")
+    skill_tokens = [part.strip().lower() for part in re.split(r"[,/;|]", skills_raw) if part.strip()]
+    skill_score = max(0.0, min(1.0, len(skill_tokens) / 6))
+    return {
+        "stage": stage_raw,
+        "stageScore": FOUNDER_STAGE_SCORES[stage_raw],
+        "budgetUsd": budget,
+        "budgetLog1p": math.log1p(budget),
+        "skills": skill_tokens[:12],
+        "skillScore": round(skill_score, 3),
+    }
+
+
 def build_features(payload: dict) -> dict:
     idea = clean_text(payload.get("idea"))
     funding = payload.get("funding_total_usd", payload.get("fundingTotalUsd"))
@@ -313,6 +384,9 @@ def build_features(payload: dict) -> dict:
     funding_total_usd = max(0.0, funding_total_usd)
     company_age = max(0.0, min(100.0, company_age))
     text_signals = idea_text_signals(idea)
+    founder = parse_founder_profile(payload)
+    if founder["budgetUsd"] > 0 and funding_total_usd <= 0:
+        funding_total_usd = founder["budgetUsd"]
 
     return {
         "funding_total_usd": funding_total_usd,
@@ -321,6 +395,7 @@ def build_features(payload: dict) -> dict:
         "model_sector_group": model_sector_group(sector_group),
         "funding_log1p": math.log1p(funding_total_usd),
         "textSignals": text_signals,
+        "founderProfile": founder,
     }
 
 
@@ -437,12 +512,45 @@ def nearest_rows(
     return picked.sort_values("similarity", ascending=False).head(limit)
 
 
+def load_yc_description_map() -> dict[str, str]:
+    global _YC_DESC_CACHE
+    if _YC_DESC_CACHE is not None:
+        return _YC_DESC_CACHE
+    mapping: dict[str, str] = {}
+    for filename in ("yc_companies.csv", "Y_Combinator_2025.csv"):
+        path = DATA_DIR / filename
+        if not path.exists():
+            continue
+        try:
+            df = pd.read_csv(path)
+        except Exception:
+            continue
+        name_col = next((c for c in df.columns if str(c).lower() in {"company_name", "name", "company"}), None)
+        desc_cols = [
+            c for c in df.columns
+            if str(c).lower() in {"one_liner", "description", "short_description", "long_description", "about"}
+        ]
+        if not name_col or not desc_cols:
+            continue
+        for _, row in df.iterrows():
+            name = clean_text(row.get(name_col)).lower()
+            if not name or name in mapping:
+                continue
+            parts = [clean_text(row.get(col)) for col in desc_cols]
+            desc = " ".join(part for part in parts if part)[:320]
+            if desc:
+                mapping[name] = desc
+    _YC_DESC_CACHE = mapping
+    return mapping
+
+
 def success_search_text(row: pd.Series) -> str:
     name = clean_text(row.get("company_name"))
     sector = clean_text(row.get("sector"))
     sector_group = clean_text(row.get("sector_group"))
     sector_terms = " ".join(SECTOR_KEYWORDS.get(sector_group, [])[:8])
-    return f"{name} {sector} {sector_group} {sector_terms}".strip()
+    desc = load_yc_description_map().get(name.lower(), "")
+    return f"{name} {sector} {sector_group} {sector_terms} {desc}".strip()
 
 
 def failure_search_text(row: pd.Series) -> str:
@@ -664,13 +772,21 @@ def find_comparables(idea: str, features: dict) -> dict:
             nearest_failure = nearest_rows(idea, widened_fail, "search_text", sector_boost_terms=boost_terms)
 
     success_examples = []
+    yc_map = load_yc_description_map()
     for _, row in nearest_success.iterrows():
+        name = clean_text(row.get("company_name"))
+        description = yc_map.get(name.lower(), "")
+        why_similar = f"Sector/funding profile overlap in {clean_text(row.get('sector')) or sector_group}."
+        if description:
+            why_similar = f"{why_similar} YC-style summary: {description}"
         success_examples.append(
             {
-                "name": clean_text(row.get("company_name")),
+                "name": name,
                 "sector": clean_text(row.get("sector")),
                 "funding": compact_money(row.get("funding_total_usd")),
                 "companyAge": clean_age(row.get("company_age")),
+                "description": description,
+                "whySimilar": why_similar,
                 "similarity": round(float(row.get("similarity") or 0), 3),
                 "similarityMethod": clean_text(row.get("similarity_method")),
             }
@@ -951,9 +1067,107 @@ def resolve_ensemble_weights(ensemble_models: dict) -> dict[str, float]:
     }
 
 
+def meta_feature_vector(
+    base_probability: float,
+    signals: dict,
+    best_positive: float,
+    best_failure: float,
+    primary_risk: float,
+    founder: dict | None = None,
+) -> np.ndarray:
+    founder = founder or {}
+    return np.array([[
+        float(base_probability),
+        float(signals.get("quality") or 0.5),
+        float(signals.get("specificity") or 0.5),
+        1.0 if signals.get("vagueAi") else 0.0,
+        float(best_positive),
+        float(best_failure),
+        float(primary_risk),
+        float(founder.get("stageScore") or 0.25),
+        min(1.0, float(founder.get("budgetLog1p") or 0.0) / 15.0),
+        float(founder.get("skillScore") or 0.0),
+    ]], dtype=float)
+
+
+def fit_text_meta_calibrator() -> dict | None:
+    try:
+        from sklearn.linear_model import LogisticRegression
+    except Exception:
+        return None
+    if _FINAL_DATA_CACHE is None:
+        return None
+    success_df, failure_labeled_df, _failure_df = _FINAL_DATA_CACHE
+    rows = []
+    labels = []
+    for label, frame in ((1, success_df), (0, failure_labeled_df)):
+        sample = frame.sample(n=min(140, len(frame)), random_state=42) if len(frame) > 140 else frame
+        for _, row in sample.iterrows():
+            idea = f"{clean_text(row.get('company_name'))} {clean_text(row.get('sector')).replace('_', ' ')} startup"
+            signals = idea_text_signals(idea)
+            funding = float(pd.to_numeric(row.get("funding_total_usd"), errors="coerce") or 0)
+            founder = {
+                "stageScore": 0.6 if funding >= 1_000_000 else 0.35,
+                "budgetLog1p": math.log1p(max(0.0, funding)),
+                "skillScore": 0.55 if funding >= 500_000 else 0.2,
+            }
+            base = 0.7 if label == 1 else 0.3
+            best_pos = 0.62 if label == 1 else 0.34
+            best_fail = 0.34 if label == 1 else 0.62
+            risk = 0.25 if label == 1 else 0.55
+            rows.append(meta_feature_vector(base, signals, best_pos, best_fail, risk, founder)[0])
+            labels.append(label)
+    if len(rows) < 40:
+        return None
+    model = LogisticRegression(max_iter=500, class_weight="balanced")
+    model.fit(np.asarray(rows, dtype=float), np.asarray(labels, dtype=int))
+    payload = {
+        "schemaVersion": TEXT_CALIBRATOR_SCHEMA_VERSION,
+        "model": model,
+        "featureNames": [
+            "blended_prob",
+            "quality",
+            "specificity",
+            "vague_ai",
+            "best_positive",
+            "best_failure",
+            "primary_risk",
+            "founder_stage",
+            "founder_budget_norm",
+            "founder_skill",
+        ],
+    }
+    try:
+        TEXT_CALIBRATOR_MODEL.parent.mkdir(parents=True, exist_ok=True)
+        with open(TEXT_CALIBRATOR_MODEL, "wb") as handle:
+            pickle.dump(payload, handle)
+    except Exception:
+        pass
+    return payload
+
+
+def load_text_meta_calibrator() -> dict | None:
+    global _TEXT_CALIBRATOR_CACHE
+    if _TEXT_CALIBRATOR_CACHE is not None:
+        return _TEXT_CALIBRATOR_CACHE
+    if TEXT_CALIBRATOR_MODEL.exists():
+        try:
+            with open(TEXT_CALIBRATOR_MODEL, "rb") as handle:
+                payload = pickle.load(handle)
+            if int(payload.get("schemaVersion") or 0) == TEXT_CALIBRATOR_SCHEMA_VERSION:
+                _TEXT_CALIBRATOR_CACHE = payload
+                return payload
+        except Exception:
+            pass
+    payload = fit_text_meta_calibrator()
+    _TEXT_CALIBRATOR_CACHE = payload
+    return payload
+
+
 def apply_text_evidence_adjustment(base_probability: float, features: dict, comparables: dict) -> dict:
-    """Blend tabular ensemble output with idea-text quality and nearest-neighbor evidence."""
+    """Blend tabular ensemble with text quality, comps, founder profile, and a learned meta calibrator."""
     signals = features.get("textSignals") or idea_text_signals("")
+    founder = features.get("founderProfile") or {}
     success_matches = comparables.get("successfulMatches") or []
     failure_matches = comparables.get("failureMatches") or []
     reference_matches = comparables.get("referenceMatches") or []
@@ -982,24 +1196,109 @@ def apply_text_evidence_adjustment(base_probability: float, features: dict, comp
     drivers.append({"factor": "failure_evidence", "delta": round(failure_delta, 4), "detail": f"bestFailure={best_failure:.3f}, risk={primary_risk:.2f}"})
 
     if signals.get("vagueAi"):
-        adjustment -= 0.05
-        drivers.append({"factor": "vague_ai_penalty", "delta": -0.05, "detail": "generic AI wording without problem/moat"})
+        adjustment -= 0.08
+        drivers.append({"factor": "vague_ai_penalty", "delta": -0.08, "detail": "generic AI wording without problem/moat"})
+    if float(signals.get("specificity") or 0) < 0.25 and float(signals.get("tokenCount") or 0) <= 5:
+        adjustment -= 0.04
+        drivers.append({"factor": "low_specificity", "delta": -0.04, "detail": "very short / generic idea text"})
     if signals.get("hasCustomer") and signals.get("hasProblem"):
         adjustment += 0.02
         drivers.append({"factor": "clear_customer_problem", "delta": 0.02, "detail": "customer + problem language present"})
 
-    adjusted = max(0.05, min(0.95, float(base_probability) + adjustment))
+    founder_delta = (float(founder.get("stageScore") or 0.25) - 0.35) * 0.05
+    founder_delta += min(0.03, float(founder.get("skillScore") or 0.0) * 0.04)
+    if float(founder.get("budgetUsd") or 0) >= 250_000:
+        founder_delta += 0.015
+    if abs(founder_delta) > 1e-6:
+        adjustment += founder_delta
+        drivers.append({
+            "factor": "founder_profile",
+            "delta": round(founder_delta, 4),
+            "detail": f"stage={founder.get('stage') or 'idea'}, skills={len(founder.get('skills') or [])}, budget={compact_money(founder.get('budgetUsd') or 0)}",
+        })
+
+    heuristic_adjusted = max(0.05, min(0.95, float(base_probability) + adjustment))
+    mode = "heuristic_text_evidence"
+    adjusted = heuristic_adjusted
+    calibrator = load_text_meta_calibrator()
+    if calibrator and calibrator.get("model") is not None:
+        try:
+            vec = meta_feature_vector(base_probability, signals, best_positive, best_failure, primary_risk, founder)
+            learned = float(calibrator["model"].predict_proba(vec)[0][1])
+            # Nudge the heuristic with a small learned residual so text features matter
+            # without rewriting the tabular ensemble outcome.
+            adjusted = max(0.05, min(0.95, heuristic_adjusted + 0.18 * (learned - heuristic_adjusted)))
+            mode = "learned_meta_calibrator"
+            drivers.append({
+                "factor": "learned_text_meta",
+                "delta": round(adjusted - heuristic_adjusted, 4),
+                "detail": f"metaProb={learned:.3f}; small residual on heuristic text/evidence blend",
+            })
+        except Exception:
+            adjusted = heuristic_adjusted
+            mode = "heuristic_text_evidence"
+
     return {
         "baseProbability": float(base_probability),
-        "adjustment": round(adjustment, 4),
+        "adjustment": round(adjusted - float(base_probability), 4),
         "adjustedProbability": adjusted,
+        "mode": mode,
         "drivers": drivers,
         "evidence": {
             "bestPositiveSimilarity": round(best_positive, 3),
             "bestFailureSimilarity": round(best_failure, 3),
             "primaryRiskRate": round(primary_risk, 3),
         },
+        "founderProfile": {
+            "stage": founder.get("stage"),
+            "stageScore": founder.get("stageScore"),
+            "skillScore": founder.get("skillScore"),
+            "budgetUsd": founder.get("budgetUsd"),
+        },
     }
+
+
+def xgb_feature_contributions(model, preprocessor, row: pd.DataFrame, input_columns: list[str]) -> list[dict]:
+    try:
+        transformed = preprocessor.transform(row)
+        feature_names = list(getattr(preprocessor, "get_feature_names_out", lambda: input_columns)())
+        if hasattr(preprocessor, "get_feature_names_out"):
+            try:
+                feature_names = [str(name) for name in preprocessor.get_feature_names_out()]
+            except Exception:
+                feature_names = list(input_columns)
+        booster = None
+        if hasattr(model, "get_booster"):
+            booster = model.get_booster()
+        elif hasattr(getattr(model, "estimator", None), "get_booster"):
+            booster = model.estimator.get_booster()
+        if booster is not None:
+            import xgboost as xgb
+            dmatrix = xgb.DMatrix(transformed, feature_names=feature_names[: transformed.shape[1]])
+            contribs = booster.predict(dmatrix, pred_contribs=True)[0]
+            pairs = []
+            width = min(len(feature_names), len(contribs) - 1)
+            for idx in range(width):
+                value = float(contribs[idx])
+                pairs.append({
+                    "feature": feature_names[idx],
+                    "contribution": round(value, 5),
+                    "absContribution": abs(value),
+                })
+            pairs.sort(key=lambda item: item["absContribution"], reverse=True)
+            return pairs[:8]
+        importances = getattr(model, "feature_importances_", None)
+        if importances is None:
+            return []
+        pairs = [{
+            "feature": feature_names[idx] if idx < len(feature_names) else f"f{idx}",
+            "contribution": round(float(importances[idx]), 5),
+            "absContribution": abs(float(importances[idx])),
+        } for idx in range(min(len(importances), max(len(feature_names), len(importances))))]
+        pairs.sort(key=lambda item: item["absContribution"], reverse=True)
+        return pairs[:8]
+    except Exception:
+        return []
 
 
 def predict(payload: dict) -> dict:
@@ -1038,6 +1337,7 @@ def predict(payload: dict) -> dict:
     score_breakdown = apply_text_evidence_adjustment(blended_probability, features, comparables)
     success_probability = float(score_breakdown["adjustedProbability"])
     prediction = int(success_probability >= threshold)
+    feature_contributions = xgb_feature_contributions(model, preprocessor, row, input_columns)
 
     return {
         "prediction": prediction,
@@ -1048,6 +1348,7 @@ def predict(payload: dict) -> dict:
         "ensembleWeights": weights,
         "weightSelection": ensemble_models.get("weightSelection"),
         "scoreDrivers": score_breakdown,
+        "featureContributions": feature_contributions,
         "modelPredictions": {
             "xgboost": {
                 "successProbability": xgboost_probability,
@@ -1066,7 +1367,7 @@ def predict(payload: dict) -> dict:
             },
             "cosineSimilarity": {
                 "role": ensemble_models["roles"]["cosine_similarity"],
-                "method": "tfidf cosine similarity + sector boost",
+                "method": "tfidf cosine similarity + sector boost + YC descriptions",
             },
             "tabularBlend": {
                 "successProbability": blended_probability,

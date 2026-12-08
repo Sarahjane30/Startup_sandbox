@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Type } from "@google/genai";
 import { IDEA_CACHE_TTL_MS, IDEA_DATASET_MATCH_THRESHOLD, IDEA_LIVE_TIMEOUT_MS, LIVE_CACHE_TTL_MS, GEMINI_IDEA_MODEL, GEMINI_TIMEOUT_MS, USE_GEMINI_IDEA_FEEDBACK, ai, ideaDataDir } from "./config.mjs";
-import { cachedAsync, fetchText, norm, parseCsv, safeText, splitKeywords, withTimeout } from "./utils.mjs";
+import { cachedAsync, fetchJson, fetchText, norm, parseCsv, safeText, splitKeywords, withTimeout } from "./utils.mjs";
+import { getWikipediaSummaryFromTitle, wikiCache } from "./liveData.mjs";
 import { runStartupModel, stopMlWorker } from "./mlWorker.mjs";
 
 const ideaAnalysisCache = new Map();
@@ -982,17 +983,40 @@ async function runFastIdeaModel(payload) {
   };
 }
 
+function sectorAdviceContextFallback(features = {}) {
+  const advice = getSectorAdvice(features.sector_group || features.sectorGroup || "information");
+  if (!advice) return [];
+  const label = safeText(advice.label) || "Sector";
+  const extract = [
+    safeText(advice.urgentJob) && `Urgent job: ${advice.urgentJob}`,
+    safeText(advice.buyer) && `Buyer: ${advice.buyer}`,
+    safeText(advice.channel) && `Channel: ${advice.channel}`,
+    safeText(advice.moat) && `Moat: ${advice.moat}`,
+    safeText(advice.risk) && `Risk: ${advice.risk}`,
+  ].filter(Boolean).join(" ");
+  if (!extract) return [];
+  return [{
+    query: label,
+    title: `${label} sector context`,
+    description: safeText(advice.hiddenOpportunity) || "Sector advice pack fallback",
+    extract,
+    url: "",
+    source: "sector_advice_pack"
+  }];
+}
+
 async function getPublicIdeaContext(idea, features = {}) {
-  const queries = extractIdeaQueries(idea, features);
+  const queries = extractIdeaQueries(idea, features).slice(0, 2);
   const queryResults = await Promise.all(queries.map(async (query) => {
-    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=${encodeURIComponent(query)}`;
-    const search = await fetchJson(searchUrl).catch(() => null);
-    const summaries = await Promise.all((search?.query?.search || []).map(async (item) => {
+    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=2&srsearch=${encodeURIComponent(query)}`;
+    const search = await withTimeout(fetchJson(searchUrl).catch(() => null), 2500, null);
+    const titles = (search?.query?.search || []).slice(0, 2);
+    const summaries = await Promise.all(titles.map(async (item) => {
       const summary = await cachedAsync(
         wikiCache,
         norm(item.title),
         LIVE_CACHE_TTL_MS,
-        () => getWikipediaSummaryFromTitle(item.title).catch(() => null)
+        () => withTimeout(getWikipediaSummaryFromTitle(item.title).catch(() => null), 2500, null)
       );
       if (!summary?.extract) return null;
       return {
@@ -1007,15 +1031,17 @@ async function getPublicIdeaContext(idea, features = {}) {
     return summaries.filter(Boolean);
   }));
   const wikiResults = queryResults.flat();
-  const webResults = wikiResults.length >= 2
+  const webResults = wikiResults.length >= 1
     ? []
-    : (await Promise.all(queries.map((query) => getSearchIdeaContext(query, idea, features)))).flat();
-  const results = [...wikiResults, ...webResults];
+    : (await Promise.all(queries.map((query) => withTimeout(getSearchIdeaContext(query, idea, features), 2000, [])))).flat();
+  const packFallback = wikiResults.length + webResults.length > 0 ? [] : sectorAdviceContextFallback(features);
+  const results = [...wikiResults, ...webResults, ...packFallback];
   const seen = new Set();
   return results.filter((item) => {
-    const key = item.title.toLowerCase();
-    if (seen.has(key)) return false;
+    const key = String(item.title || "").toLowerCase();
+    if (!key || seen.has(key)) return false;
     seen.add(key);
+    if (item.source === "sector_advice_pack") return true;
     return isUsefulPublicIdeaContext(item, idea, features);
   }).slice(0, 5);
 }
@@ -1135,6 +1161,7 @@ function buildMlIdeaAnalysis(idea, ml) {
       ensembleWeights: ml.ensembleWeights || {},
       weightSelection: ml.weightSelection || null,
       scoreDrivers: ml.scoreDrivers || null,
+      featureContributions: ml.featureContributions || [],
       calibratedScore: score,
       scoreDetails,
       features,
@@ -1412,6 +1439,9 @@ export async function analyzeIdeaText(idea, fields = {}) {
     sector: fields.sector_group || fields.sectorGroup || "",
     funding: fields.funding_total_usd || fields.fundingTotalUsd || "",
     age: fields.company_age || fields.companyAge || "",
+    founderStage: fields.founder_stage || fields.founderStage || "",
+    founderBudget: fields.founder_budget_usd || fields.founderBudgetUsd || fields.budget || "",
+    founderSkills: fields.founder_skills || fields.founderSkills || "",
     live: usePublicSetting ?? "auto",
     variance: Math.random().toString(36).substring(7)
   });
@@ -1438,20 +1468,27 @@ export async function analyzeIdeaText(idea, fields = {}) {
       IDEA_LIVE_TIMEOUT_MS,
       []
     );
+    if (!ml.publicContext?.length) {
+      ml.publicContext = sectorAdviceContextFallback(ml.features || {});
+    }
   } else {
     ml.publicContext = [];
   }
   const firstStage = buildMlIdeaAnalysis(t, ml);
   const result = await refineIdeaWithGemini(t, firstStage, fields);
+  const liveSources = (ml.publicContext || []).map((item) => item.source).filter(Boolean);
   result.contextStrategy = {
     datasetFirst: true,
     geminiReviewPass: result.llm?.provider === "gemini" && result.llm?.used === true,
     bestDatasetSimilarity: Number(bestDatasetSimilarity.toFixed(3)),
     usedLiveContext: shouldUseLive && ml.publicContext.length > 0,
     liveContextTimedOutOrEmpty: shouldUseLive && ml.publicContext.length === 0,
+    liveSources,
     reason: hasDatasetMatches
       ? "Dataset matches were strong enough, so live lookup was skipped."
-      : "Dataset matches were weak, so live context was attempted with a short timeout."
+      : liveSources.includes("sector_advice_pack")
+        ? "Live web lookup was weak/timed out, so sector advice pack context was used as fallback."
+        : "Dataset matches were weak, so live context was attempted with a short timeout."
   };
   return result;
   });

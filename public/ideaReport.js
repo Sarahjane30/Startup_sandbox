@@ -198,6 +198,20 @@
            return `<li><strong>${esc(d.factor)}</strong>: ${sign}${delta.toFixed(3)} <em>${esc(d.detail || "")}</em></li>`;
          }).join("")}</ul>`
       : "";
+    const founder = ml.features?.founderProfile || ml.scoreDrivers?.founderProfile || {};
+    const founderHtml = founder.stage
+      ? `<div class="evidence-subhead">Founder profile</div>
+         <p class="score-note" style="margin-top:0">Stage ${esc(founder.stage)} · skills ${esc((founder.skills || []).join(", ") || "none")} · budget ${esc(founder.budgetUsd ?? 0)}</p>`
+      : "";
+    const comps = (a.advancedFeedback?.successComparables || ml.comparables?.successfulMatches || [])
+      .filter((item) => item?.description || item?.whySimilar)
+      .slice(0, 3);
+    const compsHtml = comps.length
+      ? `<div class="evidence-subhead">Richer success comps</div>
+         <ul class="score-driver-list">${comps.map((item) => `
+           <li><strong>${esc(item.name || "Comparable")}</strong>
+           <em>${esc(item.description || item.whySimilar || "")}</em></li>`).join("")}</ul>`
+      : "";
 
     el.innerHTML = `
       <div class="score-steps">${rows}
@@ -209,6 +223,8 @@
       </div>
       ${weightLine ? `<div class="evidence-subhead">Ensemble mix</div><p class="score-note" style="margin-top:0">${esc(weightLine)}</p>` : ""}
       ${driverHtml}
+      ${founderHtml}
+      ${compsHtml}
       <div class="evidence-subhead">Decision bands</div>
       <div class="score-band-row">${bands}</div>
       ${b.hasSignals ? `<div class="evidence-subhead">What the model looked for in your description</div>${renderSignals(b.signals)}` : ""}
@@ -474,6 +490,61 @@
     doc.save(`idea-report-${slug}.pdf`);
   }
 
+  function downloadMarkdown() {
+    if (!lastData) return;
+    const data = lastData;
+    const a = data.analysis || {};
+    const adv = a.advancedFeedback || {};
+    const b = scoreBreakdown(a);
+    const lines = [
+      `# Idea validation report`,
+      ``,
+      `**Score:** ${b.finalScore}/100`,
+      `**Decision:** ${a.decision || b.band[2]}`,
+      `**Generated:** ${new Date(data.generatedAt || Date.now()).toLocaleString()}`,
+      ``,
+      `## Idea`,
+      plain(data.idea || ""),
+      ``,
+      `## Summary`,
+      shortReason(a),
+      ``,
+      `## Score formula`,
+      formulaText(b),
+      ``,
+      `## Focus wedges`,
+      ...(a.mutations || []).map((item) => `- ${plain(item)}`),
+      a.crazyPivot ? `- Pivot: ${plain(a.crazyPivot)}` : "",
+      ``,
+      `## Next tests`,
+      ...(a.liveExperiments || []).map((item) => `- ${plain(item)}`),
+      ``,
+      `## Likely failure mode`,
+      plain(a.mistakePredictor),
+      ``,
+      `## Hidden opportunity`,
+      plain(adv.personalizedAdvice || a.hiddenOpportunity),
+      ``,
+      `## Success comps`,
+      ...((adv.successComparables || []).slice(0, 4).map((item) =>
+        `- ${plain(item.name)}${item.description ? `: ${plain(item.description)}` : ""} (${pct(item.similarity)} similar)`
+      )),
+      ``,
+      `## Feature contributions`,
+      ...((a.ml?.featureContributions || []).map((item) =>
+        `- ${plain(item.feature)}: ${Number(item.contribution || 0).toFixed(4)}`
+      )),
+    ].filter((line) => line != null);
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    const slug = plain(data.idea || "idea").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "idea";
+    anchor.href = url;
+    anchor.download = `idea-report-${slug}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   function render(data) {
     lastData = data;
     const a = data?.analysis || {};
@@ -493,6 +564,13 @@
       window.print();
     }
   });
+  byId("ideaMdBtn")?.addEventListener("click", () => {
+    try {
+      downloadMarkdown();
+    } catch (err) {
+      console.error(err);
+    }
+  });
 
-  window.IdeaReport = { render, setView, downloadPdf };
+  window.IdeaReport = { render, setView, downloadPdf, downloadMarkdown };
 })();

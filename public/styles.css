@@ -2555,7 +2555,26 @@ textarea::placeholder { color: #3d4f6e; }
   .module-status { display: none; }
   .steps-row { flex-direction: column; align-items: stretch; }
   .step-arrow { display: none; }
-  .nav-links { display: none; }
+  .nav-toggle { display: inline-flex; }
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: 64px;
+    left: 16px;
+    right: 16px;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px;
+    background: rgba(10, 10, 12, 0.96);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    z-index: 40;
+  }
+  .nav-links.is-open { display: flex; }
+  .nav-cta { display: none; }
+  .idea-action-row { flex-direction: column; }
+  .idea-founder-grid { grid-template-columns: 1fr; }
+  .idea-toolbar { flex-direction: column; align-items: stretch; }
   .s-btn { padding: 0 16px; font-size: 0.8rem; }
   .lessons-grid { grid-template-columns: 1fr; }
   .swot-grid { grid-template-columns: 1fr; }
@@ -3462,4 +3481,131 @@ body.sim-theme .hud-stat {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* Idea lab upgrades: founder inputs, improve loop, history, explainability */
+.nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 0.8rem;
+}
+.idea-founder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.idea-founder-grid .span-2 { grid-column: span 2; }
+.idea-founder-grid .idea-control-label {
+  display: grid;
+  gap: 6px;
+}
+.idea-action-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.idea-secondary-btn {
+  flex: 1;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.idea-secondary-btn:hover { border-color: rgba(255,255,255,0.24); }
+.idea-secondary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.idea-submit-btn { flex: 1; }
+.idea-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.idea-history {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.idea-history-head {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.idea-history-list { display: grid; gap: 8px; }
+.idea-history-item {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 10px;
+  align-items: start;
+  text-align: left;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.03);
+  color: var(--text);
+  cursor: pointer;
+}
+.idea-history-item strong { color: #93c5fd; }
+.idea-before-after { margin: 18px 0; }
+.before-after-scores {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  margin: 12px 0;
+}
+.before-after-scores span,
+.before-after-scores em {
+  display: block;
+  color: var(--muted);
+  font-style: normal;
+  font-size: 0.85rem;
+}
+.before-after-scores strong { font-size: 1.8rem; }
+.before-after-arrow { opacity: 0.6; font-size: 1.4rem; }
+.before-after-delta {
+  font-weight: 700;
+  color: #34d399;
+}
+.before-after-idea { margin-top: 8px; color: var(--muted); }
+.idea-use-variant {
+  margin-top: 8px;
+  border: 0;
+  background: transparent;
+  color: #93c5fd;
+  cursor: pointer;
+  padding: 0;
+}
+.explain-list { display: grid; gap: 10px; }
+.explain-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+.explain-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.06);
+  overflow: hidden;
+}
+.explain-bar span {
+  display: block;
+  height: 100%;
+  background: #60a5fa;
+}
+.explain-row.is-minus .explain-bar span { background: #f87171; }
+.explain-row em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .before-after-scores { grid-template-columns: 1fr; }
+  .explain-row { grid-template-columns: 1fr; }
 }
