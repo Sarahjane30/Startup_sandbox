@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Startup Sandbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="landing-page">
+  <div class="noise"></div>
+  <div class="glow glow-1"></div>
+  <div class="glow glow-2"></div>
+
+  <nav class="navbar landing-nav">
+    <div class="nav-inner wrap">
+      <a href="landing.html" class="logo">SANDBOX<span class="logo-dot">.</span></a>
+      <div class="nav-links">
+        <a href="login.html" class="nav-link">Sign in</a>
+      </div>
+      <a href="login.html" class="nav-cta">Get started →</a>
+    </div>
+  </nav>
+
+  <main class="landing-hero">
+    <div class="landing-hero-copy wrap">
+      <p class="landing-brand reveal-1">SANDBOX<span class="logo-dot">.</span></p>
+      <h1 class="landing-h1 reveal-2">Validate the idea.<br/>Then run the company.</h1>
+      <p class="landing-lead reveal-3">Score startup ideas against real success and failure data, pressure-test decisions in simulation, and learn the founder moves that survive contact with the market.</p>
+      <div class="landing-cta-row reveal-4">
+        <a class="landing-cta-primary" href="login.html">Get started</a>
+        <a class="landing-cta-secondary" href="login.html?mode=signin">Sign in</a>
+      </div>
+    </div>
+    <div class="landing-hero-visual" aria-hidden="true">
+      <div class="landing-stage">
+        <div class="landing-panel landing-panel-a">
+          <span>Idea score</span>
+          <strong>68</strong>
+          <em>VALIDATE AGGRESSIVELY</em>
+        </div>
+        <div class="landing-panel landing-panel-b">
+          <span>Nearest failure</span>
+          <strong>Trust &amp; triage</strong>
+          <em>Clinic routing beats generic chat</em>
+        </div>
+        <div class="landing-panel landing-panel-c">
+          <span>Next test</span>
+          <strong>10 owner interviews</strong>
+          <em>Paid commitment in 14 days</em>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="auth.js"></script>
+  <script>
+    (function () {
+      const session = window.SandboxAuth.getSession();
+      if (session?.email) {
+        document.querySelector(".landing-cta-primary")?.setAttribute("href", "index.html");
+        const cta = document.querySelector(".nav-cta");
+        if (cta) {
+          cta.setAttribute("href", "index.html");
+          cta.textContent = "Open app →";
+        }
+      }
+    })();
+  </script>
+</body>
+</html>

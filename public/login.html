@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in — Startup Sandbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="auth-page">
+  <div class="noise"></div>
+  <div class="glow glow-1"></div>
+  <div class="glow glow-2"></div>
+
+  <nav class="navbar">
+    <div class="nav-inner wrap">
+      <a href="landing.html" class="logo">SANDBOX<span class="logo-dot">.</span></a>
+      <a href="landing.html" class="nav-link">Back</a>
+    </div>
+  </nav>
+
+  <main class="auth-shell wrap">
+    <section class="auth-copy">
+      <p class="auth-brand">SANDBOX<span class="logo-dot">.</span></p>
+      <h1 class="auth-title">Enter the lab.</h1>
+      <p class="auth-lead">Sign in to validate ideas, run founder simulations, and open the full Startup Sandbox workspace.</p>
+    </section>
+
+    <section class="auth-panel" aria-labelledby="authHeading">
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab is-active" data-mode="signin" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" class="auth-tab" data-mode="signup" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <h2 id="authHeading" class="auth-heading">Sign in</h2>
+      <form id="authForm" class="auth-form" novalidate>
+        <label class="auth-field auth-name-field" hidden>
+          <span>Name</span>
+          <input id="authName" name="name" type="text" autocomplete="name" placeholder="Alex Founder" />
+        </label>
+        <label class="auth-field">
+          <span>Email</span>
+          <input id="authEmail" name="email" type="email" autocomplete="email" required placeholder="you@company.com" />
+        </label>
+        <label class="auth-field">
+          <span>Password</span>
+          <input id="authPassword" name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters" />
+        </label>
+        <p id="authError" class="auth-error" role="alert" hidden></p>
+        <button type="submit" class="auth-submit" id="authSubmit">Sign in →</button>
+      </form>
+      <p class="auth-note">Local demo accounts stay in this browser. After login you land in the full website.</p>
+    </section>
+  </main>
+
+  <script src="auth.js"></script>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get("next") || "index.html";
+      let mode = params.get("mode") === "signup" ? "signup" : "signin";
+
+      const form = document.getElementById("authForm");
+      const heading = document.getElementById("authHeading");
+      const submit = document.getElementById("authSubmit");
+      const nameField = document.querySelector(".auth-name-field");
+      const nameInput = document.getElementById("authName");
+      const emailInput = document.getElementById("authEmail");
+      const passwordInput = document.getElementById("authPassword");
+      const errorEl = document.getElementById("authError");
+      const tabs = [...document.querySelectorAll(".auth-tab")];
+
+      if (window.SandboxAuth.getSession()) {
+        window.location.replace(next);
+        return;
+      }
+
+      function setMode(nextMode) {
+        mode = nextMode;
+        const signup = mode === "signup";
+        heading.textContent = signup ? "Create account" : "Sign in";
+        submit.textContent = signup ? "Create account →" : "Sign in →";
+        nameField.hidden = !signup;
+        passwordInput.autocomplete = signup ? "new-password" : "current-password";
+        tabs.forEach((tab) => {
+          const active = tab.dataset.mode === mode;
+          tab.classList.toggle("is-active", active);
+          tab.setAttribute("aria-selected", String(active));
+        });
+        errorEl.hidden = true;
+      }
+
+      tabs.forEach((tab) => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
+      setMode(mode);
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        errorEl.hidden = true;
+        try {
+          if (mode === "signup") {
+            window.SandboxAuth.register(emailInput.value, passwordInput.value, nameInput.value);
+          } else {
+            window.SandboxAuth.login(emailInput.value, passwordInput.value);
+          }
+          window.location.href = next.startsWith("http") ? "index.html" : next;
+        } catch (err) {
+          errorEl.textContent = err?.message || "Could not sign in.";
+          errorEl.hidden = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

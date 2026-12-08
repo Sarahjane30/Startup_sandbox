@@ -5,7 +5,7 @@ import { MIME } from "./utils.mjs";
 
 export async function serveStatic(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const target = url.pathname === "/" ? "/index.html" : url.pathname;
+  const target = url.pathname === "/" ? "/landing.html" : url.pathname;
   const filePath = path.join(publicDir, target);
   if (!filePath.startsWith(publicDir)) {
     res.writeHead(403);
