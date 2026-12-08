@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Type } from "@google/genai";
-import { IDEA_CACHE_TTL_MS, IDEA_DATASET_MATCH_THRESHOLD, IDEA_LIVE_TIMEOUT_MS, LIVE_CACHE_TTL_MS, GEMINI_IDEA_MODEL, USE_GEMINI_IDEA_FEEDBACK, ai, ideaDataDir } from "./config.mjs";
+import { IDEA_CACHE_TTL_MS, IDEA_DATASET_MATCH_THRESHOLD, IDEA_LIVE_TIMEOUT_MS, LIVE_CACHE_TTL_MS, GEMINI_IDEA_MODEL, GEMINI_TIMEOUT_MS, USE_GEMINI_IDEA_FEEDBACK, ai, ideaDataDir } from "./config.mjs";
 import { cachedAsync, fetchText, norm, parseCsv, safeText, splitKeywords, withTimeout } from "./utils.mjs";
 import { runStartupModel, stopMlWorker } from "./mlWorker.mjs";
 
@@ -1183,6 +1183,22 @@ function calibrateIdeaScore(idea, ml) {
     bestPositiveSimilarity: Number(bestPositive.toFixed(3)),
     bestFailureSimilarity: Number(bestFailure.toFixed(3)),
     dominantRiskRate: Number(primaryRiskRate.toFixed(2)),
+    confidenceShrink: Number(confidenceShrink.toFixed(3)),
+    aiPenalty,
+    clarityParts: [
+      { label: signals.hasCustomer ? "Customer named" : "No clear customer", value: signals.hasCustomer ? 4 : -5 },
+      { label: signals.revenueModel !== "paid pilot" ? "Pricing model stated" : "No pricing model stated", value: signals.revenueModel !== "paid pilot" ? 3 : -2 },
+      ...(aiPenalty ? [{ label: "AI without a data/workflow moat", value: -aiPenalty }] : []),
+      ...(fundingBoost ? [{ label: "Funding mentioned", value: fundingBoost }] : [])
+    ],
+    signals: {
+      namesCustomer: Boolean(signals.hasCustomer),
+      statesProblem: Boolean(quality.hasProblem),
+      statesOutcome: Boolean(quality.hasOutcome),
+      namesBuyerOrPricing: Boolean(quality.hasBuyer),
+      hasDistribution: Boolean(quality.hasDistribution),
+      hasMoat: Boolean(quality.hasMoat)
+    },
     explanation: "Score is calibrated from model probability, nearest success/reference matches, nearest failure matches, idea clarity, and dataset depth."
   };
 }
@@ -1338,7 +1354,11 @@ Local model output:
 ${JSON.stringify(compactModelOutput, null, 2)}`;
 
   try {
-    const response = await ai.models.generateContent({
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Gemini review timed out after ${GEMINI_TIMEOUT_MS}ms`)), GEMINI_TIMEOUT_MS);
+    });
+    const response = await Promise.race([timeout, ai.models.generateContent({
       model,
       contents: prompt,
       config: {
@@ -1366,7 +1386,7 @@ ${JSON.stringify(compactModelOutput, null, 2)}`;
           required: ["decisionReason", "verificationSummary", "evidenceWarnings", "scoreReview", "personalizedAdvice", "mutations", "crazyPivot", "copycatRisk", "liveExperiments", "mistakePredictor", "hiddenOpportunity", "nextMove"]
         }
       }
-    });
+    })]).finally(() => clearTimeout(timer));
     return mergeGeminiIdeaFeedback(baseAnalysis, JSON.parse(response.text), model);
   } catch (err) {
     console.warn(`Gemini idea refinement unavailable, returning model feedback: ${err.message}`);
@@ -1442,4 +1462,12 @@ export function warmMlWorker() {
     loadIdeaDatasets().then(() => console.log("idea datasets ready")),
     loadSectorAdvicePack().then((pack) => console.log(`sector advice pack ready (v${pack?.version ?? "?"}, ${Object.keys(pack?.sectors || {}).length} sectors)`))
   ]).catch((err) => console.warn("Idea warmup skipped: " + err.message));
+
+  // The first Python request pays for interpreter start, sklearn/xgboost imports and model
+  // unpickling (slow on Windows), so pay it at boot instead of on the user's first click.
+  const started = Date.now();
+  console.log("loading ML model (first start can take a little while)...");
+  runStartupModel({ idea: "AI scheduling assistant for small veterinary clinics that charges a monthly subscription" })
+    .then(() => console.log(`ML model ready in ${((Date.now() - started) / 1000).toFixed(1)}s`))
+    .catch((err) => console.warn(`ML model warmup failed: ${err.message.split("\n").slice(-3).join(" ").trim()}`));
 }

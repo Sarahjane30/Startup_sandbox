@@ -306,11 +306,19 @@ function containsAny(text, words) {
 
 export async function analyze(company) {
   return cachedAsync(analysisCache, norm(company), ANALYSIS_CACHE_TTL_MS, async () => {
-  const [wiki, datasets] = await Promise.all([
+  const [liveWiki, datasets] = await Promise.all([
     cachedAsync(wikiCache, norm(company), LIVE_CACHE_TTL_MS, () => getWikipediaSummary(company).catch(() => null)),
     loadOpenDatasets()
   ]);
   const ds = getDatasetMatch(company, datasets);
+  const wiki = liveWiki || {
+    title: ds?.companyName || company,
+    extract: "",
+    description: ds?.status === "ok" && ds.sector ? `${ds.sector} company` : "",
+    pageUrl: null,
+    source: "wikipedia",
+    status: "unavailable"
+  };
   const wdPromise = cachedAsync(
     wikidataCache,
     norm(wiki?.title || company),
@@ -322,20 +330,19 @@ export async function analyze(company) {
     yahooCache,
     norm(ds?.ticker || company),
     LIVE_CACHE_TTL_MS,
-    () => ds?.ticker ? getYahooFinance(ds.ticker) : getYahooByCompany(company)
+    () => (ds?.ticker ? getYahooFinance(ds.ticker) : getYahooByCompany(company))
+      .catch((err) => ({ status: "error", note: `Yahoo lookup failed: ${err.message}`, source: "yahoo-finance" }))
   );
   const [wd, yf] = await Promise.all([wdPromise, yfPromise]);
 
-  if (STRICT_LIVE_DATA) {
-    const liveOk = [
-      Boolean(wiki?.extract && wiki?.description),
-      Boolean(wd?.description),
-      yf?.status === "ok"
-    ].filter(Boolean).length;
+  const liveOk = [
+    Boolean(wiki?.extract && wiki?.description),
+    Boolean(wd?.description),
+    yf?.status === "ok"
+  ].filter(Boolean).length;
 
-    if (liveOk < 2) {
-      throw new Error("Need at least 2 live sources (Wikipedia, Wikidata, Yahoo) to score.");
-    }
+  if (STRICT_LIVE_DATA && liveOk < 2) {
+    throw new Error("Need at least 2 live sources (Wikipedia, Wikidata, Yahoo) to score.");
   }
 
   const score = scoreAnalysis(wiki, wd, ds, yf);
@@ -349,6 +356,8 @@ export async function analyze(company) {
     rating,
     score,
     perspectives,
+    liveSourcesOk: liveOk,
+    offlineMode: liveOk === 0,
     sources: {
       wikipedia: wiki,
       wikidata: wd,

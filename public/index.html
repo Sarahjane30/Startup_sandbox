@@ -6,9 +6,9 @@
   <title>Startup Sandbox — Validate. Simulate. Learn.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
   <div class="cursor-glow" id="cursorGlow"></div>
@@ -21,10 +21,10 @@
       <a href="index.html" class="logo">SANDBOX<span class="logo-dot">.</span></a>
       <div class="nav-links">
         <a href="index.html" class="nav-link is-active">Analyze</a>
-        <a href="simulation.html" class="nav-link">Simulate</a>
-        <a href="learning.html" class="nav-link">Learn</a>
+        <a href="Simulation.html" class="nav-link">Simulate</a>
+        <a href="Learning.html" class="nav-link">Learn</a>
       </div>
-      <a href="simulation.html" class="nav-cta">Run Simulation →</a>
+      <a href="Simulation.html" class="nav-cta">Run Simulation →</a>
     </div>
   </nav>
 
@@ -222,11 +222,24 @@
           <div class="section-eyebrow">// THE VERDICT</div>
           <div id="ideaTitle" class="verdict-decision">ANALYZING...</div>
           <p id="ideaDesc" class="verdict-reason"></p>
-          <div id="ideaScoreBreakdown" class="idea-score-breakdown" style="display:none; margin-top:14px;"></div>
         </div>
       </div>
 
-      <div class="idea-grid">
+      <div class="idea-toolbar">
+        <div class="idea-view-toggle" role="tablist" aria-label="Result view">
+          <button type="button" class="idea-view-btn is-active" data-view="summary" role="tab" aria-selected="true">Summary</button>
+          <button type="button" class="idea-view-btn" data-view="detailed" role="tab" aria-selected="false">Detailed</button>
+        </div>
+        <button type="button" id="ideaPdfBtn" class="idea-pdf-btn">Download PDF</button>
+      </div>
+
+      <div id="ideaSummary" class="idea-summary"></div>
+
+      <div class="idea-grid" id="ideaDetailed">
+        <article class="card span-2" id="ideaScoreCard">
+          <div class="card-label primary-label">HOW THIS SCORE WAS CALCULATED</div>
+          <div id="ideaScoreBreakdown" class="card-text"></div>
+        </article>
         <article class="card">
           <div class="card-label">🧬 IDEA MUTATIONS</div>
           <div id="ideaMutations" class="card-text">...</div>
@@ -259,14 +272,14 @@
     <!-- CTA TO OTHER PAGES -->
     <section class="cta-section">
       <div class="cta-cards">
-        <a href="simulation.html" class="cta-card">
+        <a href="Simulation.html" class="cta-card">
           <div class="cta-icon">🔮</div>
           <div class="cta-label">SIMULATION ENGINE</div>
           <div class="cta-title">Project Your Future</div>
           <p class="cta-desc">See 3-month, 6-month, and 1-year trajectories for your startup idea.</p>
           <div class="cta-arrow">→</div>
         </a>
-        <a href="learning.html" class="cta-card">
+        <a href="Learning.html" class="cta-card">
           <div class="cta-icon">🎮</div>
           <div class="cta-label">LEARNING PLATFORM</div>
           <div class="cta-title">Learn Like Duolingo</div>
@@ -283,13 +296,15 @@
       <div class="logo-sm">SANDBOX<span class="logo-dot">.</span></div>
       <div class="footer-nav">
         <a href="index.html">Analyze</a>
-        <a href="simulation.html">Simulate</a>
-        <a href="learning.html">Learn</a>
+        <a href="Simulation.html">Simulate</a>
+        <a href="Learning.html">Learn</a>
       </div>
       <div class="footer-copy">Startup Sandbox 2026</div>
     </div>
   </footer>
 
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="ideaReport.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

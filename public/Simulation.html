@@ -6,11 +6,11 @@
   <title>Startup Sandbox - Founder Decision Simulator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
 </head>
-<body>
+<body class="sim-theme">
   <div class="cursor-glow" id="cursorGlow"></div>
   <div class="noise"></div>
   <div class="glow glow-1"></div>
@@ -21,10 +21,10 @@
       <a href="index.html" class="logo">SANDBOX<span class="logo-dot">.</span></a>
       <div class="nav-links">
         <a href="index.html" class="nav-link">Analyze</a>
-        <a href="simulation.html" class="nav-link is-active">Simulate</a>
-        <a href="learning.html" class="nav-link">Learn</a>
+        <a href="Simulation.html" class="nav-link is-active">Simulate</a>
+        <a href="Learning.html" class="nav-link">Learn</a>
       </div>
-      <a href="learning.html" class="nav-cta">Start Learning</a>
+      <a href="Learning.html" class="nav-cta">Start Learning</a>
     </div>
   </nav>
 
@@ -154,10 +154,18 @@
             <p>Give the simulator enough context to make the decisions feel specific.</p>
           </div>
           <div class="startup-setup">
+            <div class="sim-presets" id="simPresets">
+              <span>Try a sample</span>
+              <button type="button" class="sim-preset" data-preset="meal">AI meal planner</button>
+              <button type="button" class="sim-preset" data-preset="invoice">Freelancer invoicing</button>
+              <button type="button" class="sim-preset" data-preset="pet">Pet telehealth</button>
+              <button type="button" class="sim-preset" data-preset="tutor">Tutoring marketplace</button>
+              <button type="button" class="sim-preset" data-preset="factory">Factory sensors</button>
+            </div>
             <textarea id="idea" class="sim-textarea" placeholder="Startup idea: who is the customer, what pain do they have, what do you sell, and why now?"></textarea>
             <div class="setup-grid compact">
               <label class="field-card"><span>Industry</span><input id="industry" placeholder="Fintech, education, healthcare"></label>
-              <label class="field-card"><span>Customer</span><select id="customerType"><option>B2B</option><option>B2C</option><option>B2B2C</option><option>Marketplace</option></select></label>
+              <label class="field-card"><span>Customer <em id="customerTypeHint" class="field-hint"></em></span><select id="customerType"><option>B2B</option><option>B2C</option><option>B2B2C</option><option>Marketplace</option></select></label>
               <label class="field-card"><span>Model</span><select id="businessModel"><option>Subscription</option><option>Marketplace</option><option>Usage-based</option><option>Services + software</option><option>Advertising</option></select></label>
               <label class="field-card"><span>AI dependency</span><select id="aiDependency"><option>Medium</option><option>Low</option><option>High</option><option>Core product is AI</option></select></label>
               <label class="field-card"><span>Product type</span><select id="productType"><option>Software</option><option>Hardware</option><option>Hardware + software</option><option>Services</option></select></label>
@@ -178,67 +186,73 @@
       </div>
     </section>
 
-    <section id="simResults" style="display:none;">
+    <section id="simResults" class="sim-dashboard" style="display:none;">
 
-      <!-- Summary banner -->
-      <div id="simSummaryBanner" class="card span-3" style="margin-bottom: 16px; border-color: rgba(79,142,255,0.3); background: linear-gradient(145deg, rgba(79,142,255,0.08), var(--bg-card));">
-        <div class="card-label primary-label">SIMULATION SUMMARY</div>
-        <p id="simSummaryText" class="card-text" style="font-size: 1.05rem;"></p>
-        <p id="simPatternMatch" class="card-text" style="font-size: 0.88rem; color: var(--accent); margin-top: 10px; font-style: italic; display: none;"></p>
+      <div id="simHud" class="sim-hud"></div>
+
+      <div class="dash-main">
+        <div class="dash-panel dash-stage">
+          <div class="dash-panel-head">
+            <span>Startup world</span>
+            <small>Hover a building to inspect it, click to edit its budget</small>
+          </div>
+          <div class="world-wrap"><canvas id="simWorld" aria-label="Isometric view of your startup campus"></canvas></div>
+          <p id="simSummaryText" class="dash-summary"></p>
+          <div class="dash-stat-row" id="simMetricsGrid"></div>
+        </div>
+        <aside class="dash-side">
+          <div id="simVitals" class="dash-panel"></div>
+          <div id="simBudgetMix" class="dash-panel"></div>
+        </aside>
       </div>
 
-      <!-- Top metrics -->
-      <div class="sim-grid" id="simMetricsGrid" style="margin-bottom: 24px;"></div>
-
-      <!-- Live Dashboard (visible stats) -->
       <div id="simVisibleStats" style="display:none;"></div>
 
-      <div id="coachPanel" style="margin-bottom: 32px;"></div>
+      <div id="coachPanel" class="dash-block"></div>
 
-      <div id="worldPanel" style="display:none; margin-bottom: 32px;"></div>
+      <div class="dash-block">
+        <div class="dash-section-title">Current month</div>
+        <div id="simTimeline" class="timeline"></div>
+      </div>
 
-      <!-- Startup timeline -->
-      <div class="section-eyebrow" style="margin-top: 32px; margin-bottom: 18px;">// CURRENT MONTH</div>
-      <div id="simTimeline" class="timeline"></div>
+      <div id="simChoices" class="dash-block" style="display:none;"></div>
 
-      <!-- Decision Choices (interactive) -->
-      <div id="simChoices" style="display:none; margin-top: 32px;"></div>
+      <div id="simLesson" class="dash-block" style="display:none;"></div>
 
-      <!-- Founder Lesson -->
-      <div id="simLesson" style="display:none; margin-top: 32px;"></div>
+      <div id="simHistory" class="dash-block" style="display:none;"></div>
 
-      <!-- Journey History -->
-      <div id="simHistory" style="display:none; margin-top: 32px;"></div>
-
-      <!-- Charts -->
-      <div class="section-eyebrow" style="margin-top: 48px; margin-bottom: 24px;">// SIMULATION TELEMETRY</div>
-      <div class="sim-grid">
-        <div class="sim-card">
-          <div class="sim-card-title">USER GROWTH</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="usersChart"></canvas>
+      <div class="dash-block">
+        <div class="dash-section-title">Telemetry</div>
+        <div class="chart-legend">
+          <span><i class="marker-dot is-funding"></i>Funding</span>
+          <span><i class="marker-dot is-crisis"></i>Crisis</span>
+          <span><i class="marker-dot is-growth"></i>Growth spike</span>
+          <span><i class="marker-dot is-milestone"></i>Milestone</span>
+        </div>
+        <div class="dash-charts">
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Users</span></div>
+            <div class="chart-box"><canvas id="usersChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Revenue / mo</span></div>
+            <div class="chart-box"><canvas id="revenueChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Runway</span></div>
+            <div class="chart-box"><canvas id="runwayChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Equity kept</span></div>
+            <div class="chart-box"><canvas id="equityChart"></canvas></div>
           </div>
         </div>
-        <div class="sim-card">
-          <div class="sim-card-title">REVENUE GROWTH</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="revenueChart"></canvas>
-          </div>
-        </div>
-        <div class="sim-card">
-          <div class="sim-card-title">DILUTION</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="equityChart"></canvas>
-          </div>
-        </div>
-        <div class="sim-card">
-          <div class="sim-card-title">RUNWAY</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="runwayChart"></canvas>
-          </div>
-        </div>
-        <article class="sim-card">
-          <div class="sim-card-title">ENGINE STACK</div>
+      </div>
+
+      <div class="dash-block dash-bottom">
+        <div id="worldPanel" style="display:none;"></div>
+        <article class="dash-panel">
+          <div class="dash-panel-head"><span>Engine stack</span></div>
           <div id="founderLog"></div>
         </article>
       </div>
@@ -253,7 +267,7 @@
           <p class="cta-desc">Get full business intelligence on any existing product or brand.</p>
           <div class="cta-arrow">-&gt;</div>
         </a>
-        <a href="learning.html" class="cta-card">
+        <a href="Learning.html" class="cta-card">
           <div class="cta-icon">+</div>
           <div class="cta-label">LEARNING PLATFORM</div>
           <div class="cta-title">Learn Like Duolingo</div>
@@ -269,13 +283,17 @@
       <div class="logo-sm">SANDBOX<span class="logo-dot">.</span></div>
       <div class="footer-nav">
         <a href="index.html">Analyze</a>
-        <a href="simulation.html">Simulate</a>
-        <a href="learning.html">Learn</a>
+        <a href="Simulation.html">Simulate</a>
+        <a href="Learning.html">Learn</a>
       </div>
       
     </div>
   </footer>
 
-  <script src="simulation.js"></script>
+  <div id="monthReveal" class="month-reveal" role="dialog" aria-modal="true" aria-labelledby="monthRevealTitle" hidden></div>
+
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="simWorld.js"></script>
+  <script src="Simulation.js"></script>
 </body>
 </html>
