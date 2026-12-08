@@ -3503,8 +3503,10 @@ body.sim-theme .hud-stat {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: calc(var(--nav-h) + 48px) 0 64px;
+  padding: calc(var(--nav-h) + 48px) clamp(24px, 5vw, 64px) 64px;
   max-width: 720px;
+  width: 100%;
+  box-sizing: border-box;
 }
 .landing-brand {
   font-family: var(--font-display);
