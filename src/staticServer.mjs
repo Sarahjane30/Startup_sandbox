@@ -16,7 +16,13 @@ export async function serveStatic(req, res) {
   try {
     const data = await readFile(filePath);
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+    const headers = {
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      // Stop Edge from forcing Internet Explorer mode on localhost pages.
+      "X-UA-Compatible": "IE=edge",
+      "Cache-Control": "no-cache"
+    };
+    res.writeHead(200, headers);
     res.end(data);
   } catch {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
