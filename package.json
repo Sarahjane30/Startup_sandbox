@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "dev": "node --watch server.mjs"
+    "dev": "node --watch server.mjs",
+    "test:ideas": "python ai_model/data_sets/training/eval_idea_fixtures.py",
+    "test:ideas:py": "py ai_model/data_sets/training/eval_idea_fixtures.py"
   },
   "dependencies": {
     "@google/genai": "^1.51.0",

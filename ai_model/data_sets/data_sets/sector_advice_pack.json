@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "updatedAt": "2026-12-07",
+  "version": 2,
+  "updatedAt": "2026-12-08",
   "purpose": "Sector-specific coaching used by idea validation templates so advice is unique per industry instead of one generic skeleton.",
   "sources": [
     "https://blume.vc/commentaries/6-lessons-on-gtm-and-growth-for-vertical-saas-companies",
@@ -18,7 +18,12 @@
   "sectors": {
     "pet_care": {
       "label": "Pet Care",
-      "aliases": ["pet care", "pet", "veterinary", "pets"],
+      "aliases": [
+        "pet care",
+        "pet",
+        "veterinary",
+        "pets"
+      ],
       "buyer": "anxious pet owners and clinic staff who need fast, trustworthy triage",
       "channel": "vet clinics, groomers, shelters, pet insurance communities, and breed-specific owner groups",
       "moat": "pet profiles, owner history, clinic relationships, safety guardrails, and follow-up outcome data",
@@ -28,18 +33,21 @@
         "Overclaiming AI diagnosis instead of triage and routing",
         "Ignoring veterinarians and building only for pet owners",
         "Scaling acquisition before proving repeat usage in one city or clinic network",
-        "Treating pet care like Uber: demand is infrequent, emotional, and hard to virally acquire"
+        "Treating pet care like Uber: demand is infrequent, emotional, and hard to virally acquire",
+        "Skipping liability/disclaimer design until after launch"
       ],
       "experiments": [
         "Interview 10 pet owners about the last scare: what they googled, who they called, and what they would pay for faster certainty.",
         "Run a Wizard-of-Oz triage for 3 paying owners with a real vet behind the scenes before automating anything.",
-        "Partner with 1 clinic or groomer and measure qualified booked follow-ups, not app downloads."
+        "Partner with 1 clinic or groomer and measure qualified booked follow-ups, not app downloads.",
+        "Price a monthly clinic-seat pilot against callback minutes saved and track renewal intent after 30 days."
       ],
       "wedges": [
         "Trust-first triage: symptom routing with escalation rules and human review for scary cases",
         "Clinic-assisted intake: help front-desk staff prioritize appointments and callbacks",
         "Post-visit navigator: reminders, meds, and recovery checks for one condition (e.g. senior dogs)",
-        "Insurance/pre-auth helper: package claims evidence for one high-cost pathway"
+        "Insurance/pre-auth helper: package claims evidence for one high-cost pathway",
+        "Breed-specific chronic-care companion for one condition cohort (e.g. diabetic cats)"
       ],
       "antiPatterns": [
         "Generic pet chatbot for everyone",
@@ -56,7 +64,13 @@
     },
     "finance": {
       "label": "Finance / Fintech",
-      "aliases": ["finance", "fintech", "banking", "payments", "insurance"],
+      "aliases": [
+        "finance",
+        "fintech",
+        "banking",
+        "payments",
+        "insurance"
+      ],
       "buyer": "finance operators, founders, accountants, or compliance owners with a budgeted workflow pain",
       "channel": "accounting firms, finance communities, workflow integrations, and founder-led outbound",
       "moat": "workflow data, integrations, audit trails, compliance trust, and switching cost",
@@ -66,18 +80,21 @@
         "Building before mapping the regulatory surface",
         "Counting waitlists as demand instead of deposits, LOIs, or paid pilots",
         "Ignoring true unit economics: verification, monitoring, partner fees, fraud provisioning",
-        "Launching a broad money product instead of one narrow compliant workflow"
+        "Launching a broad money product instead of one narrow compliant workflow",
+        "Hiding partner-bank or license dependencies from early buyers"
       ],
       "experiments": [
         "Map every regulated action in the idea (store money, move money, lend, advise) before writing production code.",
         "Collect 5–10 signed pilot LOIs or refundable deposits that name a budget.",
-        "Run a concierge pilot through a licensed partner/sandbox and measure trust drop-off where users connect accounts or move funds."
+        "Run a concierge pilot through a licensed partner/sandbox and measure trust drop-off where users connect accounts or move funds.",
+        "Time a manual reconciliation for 3 customers and price the automation against hours saved + error cost."
       ],
       "wedges": [
         "One reconciliations workflow for a specific SMB niche",
         "Embedded collections or invoicing for one vertical SaaS",
         "Compliance evidence helper for one audit-heavy process",
-        "Spend controls for one team type with clear policy rules"
+        "Spend controls for one team type with clear policy rules",
+        "AP exception queue for one regulated vertical with audit exports"
       ],
       "antiPatterns": [
         "Another generic neobank",
@@ -94,7 +111,13 @@
     },
     "health_care": {
       "label": "Health Care",
-      "aliases": ["health care", "healthcare", "medical", "clinical", "health"],
+      "aliases": [
+        "health care",
+        "healthcare",
+        "medical",
+        "clinical",
+        "health"
+      ],
       "buyer": "clinicians, care-team leads, or specialty clinic operators accountable for outcomes",
       "channel": "clinician referrals, specialty clinic pilots, care-team workflows, and professional societies",
       "moat": "trusted clinical workflows, safety review, compliance discipline, and longitudinal outcome data",
@@ -104,18 +127,21 @@
         "Optimizing for patient downloads instead of clinician workflow fit",
         "Skipping clinical champions and safety review",
         "Using click metrics instead of observational pilot outcomes",
-        "Building diagnosis claims before a narrower documentation/triage wedge"
+        "Building diagnosis claims before a narrower documentation/triage wedge",
+        "Treating HIPAA/privacy as a checkbox instead of a product constraint"
       ],
       "experiments": [
         "Interview 8 clinicians about last week's most painful repeated task and who owns the budget.",
         "Run a small observational pilot with a pre-agreed safety protocol and success metric.",
-        "Get one clinical champion to use a concierge version for 2 weeks and log time saved + error risk."
+        "Get one clinical champion to use a concierge version for 2 weeks and log time saved + error risk.",
+        "Shadow a specialty clinic for one half-day and redesign only the single highest-friction handoff."
       ],
       "wedges": [
         "Specialty documentation assistant for one visit type",
         "Triage/routing helper with human escalation",
         "Care-gap reminder workflow for one chronic condition",
-        "Prior-auth packet assembler for one procedure family"
+        "Prior-auth packet assembler for one procedure family",
+        "Referral packet completer for one specialty-to-specialty pathway"
       ],
       "antiPatterns": [
         "Consumer symptom checker marketed as diagnosis",
@@ -132,7 +158,12 @@
     },
     "education": {
       "label": "Education / EdTech",
-      "aliases": ["education", "edtech", "school", "learning"],
+      "aliases": [
+        "education",
+        "edtech",
+        "school",
+        "learning"
+      ],
       "buyer": "teachers first for usage, administrators/budget owners for purchase",
       "channel": "teacher communities, school pilots, tutoring centers, campus ambassadors, and curriculum leads",
       "moat": "learner progress data, curriculum-specific workflows, teacher distribution, and outcome proof",
@@ -142,18 +173,21 @@
         "Validating only with teachers and never with budget owners",
         "Ignoring the school budget calendar",
         "Building a full platform before a paid or time-boxed pilot",
-        "Treating logins as impact instead of learning outcomes"
+        "Treating logins as impact instead of learning outcomes",
+        "Shipping student-facing features before a teacher retention loop exists"
       ],
       "experiments": [
         "Separate teacher interviews from admin interviews; ask admins which funding pot could buy this and when.",
         "Run a multi-classroom pilot with a pre-agreed success metric and conversion plan after the pilot.",
-        "Sell a paid concierge version to tutors/parents first if district cycles are too slow for learning speed."
+        "Sell a paid concierge version to tutors/parents first if district cycles are too slow for learning speed.",
+        "Measure learning gain vs control classrooms on one unit test before expanding subjects."
       ],
       "wedges": [
         "One exam/subject prep loop with measurable practice completion",
         "Teacher workflow tool that saves grading/planning hours weekly",
         "Campus cohort product with ambassador distribution",
-        "Curriculum-aligned practice for one standards set"
+        "Curriculum-aligned practice for one standards set",
+        "IEP/accommodation documentation helper for one district workflow"
       ],
       "antiPatterns": [
         "Generic AI tutor for all students and subjects",
@@ -170,7 +204,13 @@
     },
     "retail": {
       "label": "Retail / Commerce",
-      "aliases": ["retail", "commerce", "ecommerce", "merchant", "shop"],
+      "aliases": [
+        "retail",
+        "commerce",
+        "ecommerce",
+        "merchant",
+        "shop"
+      ],
       "buyer": "merchant operators who feel margin, stock, or conversion pain weekly",
       "channel": "merchant communities, Shopify/app marketplaces, creator-led commerce, and founder-led store outreach",
       "moat": "merchant workflow data, commerce integrations, revenue-lift proof, and operating habits",
@@ -180,18 +220,21 @@
         "Pitching features instead of revenue/efficiency outcomes",
         "Launching pilots without an in-store or checkout success bar",
         "Building for all merchants instead of one category and stack",
-        "Ignoring that retailers tolerate ugly workflows if they already make money"
+        "Ignoring that retailers tolerate ugly workflows if they already make money",
+        "Assuming marketplace distribution equals retained merchant revenue"
       ],
       "experiments": [
         "Sit with 5 merchants and map their current tools; sell only where you replace a hated weekly task.",
         "Run one store pilot with a clear KPI (conversion, AOV, stockouts, staff minutes) agreed in writing.",
-        "Compare onboarding on the merchant's existing platform (Shopify/POS) versus a standalone app."
+        "Compare onboarding on the merchant's existing platform (Shopify/POS) versus a standalone app.",
+        "Charge for a 2-week paid pilot tied to a single SKU category lift before offering free trials."
       ],
       "wedges": [
         "Category-specific merchandising assistant",
         "Inventory/stockout killer for one retail format",
         "Checkout add-on that lifts AOV for one product type",
-        "Staff ops checklist that cuts closeout time"
+        "Staff ops checklist that cuts closeout time",
+        "Returns-reduction workflow for one high-return product category"
       ],
       "antiPatterns": [
         "Generic retail AI dashboard",
@@ -208,7 +251,13 @@
     },
     "food_services": {
       "label": "Food Services / Hospitality",
-      "aliases": ["food services", "food", "restaurant", "hospitality", "cafe"],
+      "aliases": [
+        "food services",
+        "food",
+        "restaurant",
+        "hospitality",
+        "cafe"
+      ],
       "buyer": "owner-operators and GMs fighting thin margins and staffing chaos",
       "channel": "restaurant owner groups, POS/app marketplaces, local operator networks, and hospitality partnerships",
       "moat": "ordering, inventory, staffing, guest, and margin data tied into daily restaurant operations",
@@ -218,18 +267,21 @@
         "Pilots without written success criteria",
         "Selling software that adds steps during a busy service",
         "Ignoring POS/integration reality",
-        "Chasing consumer food apps when the buyer is the operator"
+        "Chasing consumer food apps when the buyer is the operator",
+        "Pricing seats instead of dollars of waste/labor saved"
       ],
       "experiments": [
         "Define pilot KPIs with one restaurant before install (ticket time, waste, labor hours, repeat orders).",
         "Shadow one busy service and only automate the single most painful handoff.",
-        "Price a paid pilot against the labor/waste dollars you claim to save."
+        "Price a paid pilot against the labor/waste dollars you claim to save.",
+        "Install only during prep hours first; expand to service only after prep KPI moves."
       ],
       "wedges": [
         "Waste/inventory control for one cuisine format",
         "Shift staffing helper tied to forecasted covers",
         "Supplier ordering assistant for one ingredient class",
-        "Guest recovery workflow for complaints/reviews"
+        "Guest recovery workflow for complaints/reviews",
+        "Prep-list optimizer tied to tomorrow's reservation forecast"
       ],
       "antiPatterns": [
         "All-in-one restaurant OS on day one",
@@ -246,7 +298,13 @@
     },
     "manufacturing": {
       "label": "Manufacturing / Industrial",
-      "aliases": ["manufacturing", "industrial", "factory", "hardware", "logistics"],
+      "aliases": [
+        "manufacturing",
+        "industrial",
+        "factory",
+        "hardware",
+        "logistics"
+      ],
       "buyer": "plant managers, ops leads, or process owners measured on uptime, yield, or throughput",
       "channel": "operator networks, trade groups, systems integrators, and targeted plant-level pilots",
       "moat": "process data, operational integrations, implementation knowledge, and high switching cost",
@@ -256,18 +314,21 @@
         "Demo theater without a plant feasibility pilot",
         "Underestimating integration and change-management cost",
         "Selling to innovation teams while line supervisors reject the workflow",
-        "Promising AI magic before baseline process data is clean"
+        "Promising AI magic before baseline process data is clean",
+        "Skipping operator UX and training burden in the pilot plan"
       ],
       "experiments": [
         "Get a letter of intent for a bounded line pilot with performance benchmarks.",
         "Instrument one process for 2 weeks manually, then show the before/after decision quality.",
-        "Price implementation with integrator/partner cost included, not just software seats."
+        "Price implementation with integrator/partner cost included, not just software seats.",
+        "Run a paper checklist version of the workflow for one shift, then digitize only what operators keep using."
       ],
       "wedges": [
         "Downtime triage assistant for one machine family",
         "Quality-defect classifier for one product line",
         "Maintenance work-order prioritization for one site",
-        "Scrap/yield tracker tied to a single shift ritual"
+        "Scrap/yield tracker tied to a single shift ritual",
+        "Changeover checklist + timer for one high-mix line"
       ],
       "antiPatterns": [
         "Plant-wide digital twin as MVP",
@@ -284,7 +345,14 @@
     },
     "information": {
       "label": "Information / Software / AI",
-      "aliases": ["information", "software", "saas", "ai", "data", "tech"],
+      "aliases": [
+        "information",
+        "software",
+        "saas",
+        "ai",
+        "data",
+        "tech"
+      ],
       "buyer": "a sharply defined team with a recurring workflow pain and authority to buy",
       "channel": "niche communities, workflow integrations, founder-led outbound, and product-led loops",
       "moat": "workflow data, integrations, team habits, and measurable productivity lift",
@@ -294,18 +362,21 @@
         "Launching as a generic AI wrapper",
         "Optimizing for signups instead of paid retention",
         "No proprietary data or workflow lock-in",
-        "Broad ICP instead of one job-to-be-done"
+        "Broad ICP instead of one job-to-be-done",
+        "Competing on model quality instead of workflow ownership and data"
       ],
       "experiments": [
         "Sell a paid concierge version of one workflow to 5 lookalike buyers before building agents.",
         "A/B a narrow wedge landing page against a generic AI assistant page; measure booked calls.",
-        "Require users to import real workflow data and track weekly active return on that workflow only."
+        "Require users to import real workflow data and track weekly active return on that workflow only.",
+        "Instrument time-to-complete for the target artifact with vs without the tool on 20 real tasks."
       ],
       "wedges": [
         "One role + one artifact (e.g. SDRs writing follow-ups)",
         "One integration-native assistant inside an existing tool",
         "Outcome-priced pilot for a measurable team KPI",
-        "Data-moat product that improves from proprietary logs"
+        "Data-moat product that improves from proprietary logs",
+        "Compliance/draft review assistant for one regulated document type"
       ],
       "antiPatterns": [
         "ChatGPT wrapper with a thin UI",
@@ -322,7 +393,10 @@
     },
     "unknown": {
       "label": "Uncategorized",
-      "aliases": ["unknown", "other"],
+      "aliases": [
+        "unknown",
+        "other"
+      ],
       "buyer": "a named first customer with budget and urgency",
       "channel": "direct outreach to the exact buyer who feels the pain weekly",
       "moat": "proprietary workflow or outcome data gathered from early users",
@@ -331,29 +405,132 @@
       "fatalMistakes": [
         "Staying broad because the sector is unclear",
         "Building before confirming urgency and willingness to pay",
-        "Collecting compliments instead of commitments"
+        "Collecting compliments instead of commitments",
+        "Letting investor narrative outrun customer evidence",
+        "Mixing multiple ICPs in the same pilot cohort"
       ],
       "experiments": [
         "Force a sector and ICP hypothesis, then interview 10 people in that bucket.",
         "Sell a manual pilot before writing product code.",
-        "Write a one-sentence wedge and kill features that do not serve it."
+        "Write a one-sentence wedge and kill features that do not serve it.",
+        "Publish a one-page offer with a refundable deposit and see who pays."
       ],
       "wedges": [
         "Pick the narrowest customer + outcome pair in the idea",
         "Distribution-first version through one reachable channel",
         "Premium concierge pilot priced against the outcome",
-        "Data-collection version that creates a future moat"
+        "Data-collection version that creates a future moat",
+        "Outcome-priced consulting-to-product bridge for the first 5 buyers"
       ],
       "antiPatterns": [
         "Waiting for perfect market research",
-        "Multi-sided platform as day-one scope"
+        "Multi-sided platform as day-one scope",
+        "Building for 'everyone who needs AI'"
       ],
       "successSignals": [
         "Someone pays for a manual version",
         "Same pain repeats across interviews",
-        "Clear next buyer lookalike"
+        "Clear next buyer lookalike",
+        "Buyers refer peers without a referral program"
       ],
       "hiddenOpportunity": "Choose a sector wedge fast; vagueness is the failure mode."
+    },
+    "clean_technology": {
+      "label": "Clean Technology / Climate",
+      "aliases": [
+        "clean technology",
+        "cleantech",
+        "climate",
+        "energy",
+        "sustainability",
+        "green"
+      ],
+      "buyer": "facility operators, energy managers, or procurement leads measured on cost, compliance, or emissions",
+      "channel": "utility programs, industrial associations, ESCOs, municipal RFPs, and operator peer networks",
+      "moat": "site-specific operational data, verified savings evidence, integrator relationships, and deployment know-how",
+      "risk": "long sales cycles, hardware/integration complexity, subsidy dependence, and hard-to-prove incremental impact",
+      "urgentJob": "cut energy cost or compliance risk on a real site without disrupting operations",
+      "fatalMistakes": [
+        "Pitching climate impact without a buyer who owns an energy or compliance budget",
+        "Skipping site feasibility and baseline measurement before promising savings",
+        "Building hardware-heavy MVPs before proving the software decision layer",
+        "Depending on subsidies without a non-subsidy willingness-to-pay path",
+        "Selling plant-wide transformation instead of one measurable system"
+      ],
+      "experiments": [
+        "Instrument one facility subsystem for 2–4 weeks and show baseline vs intervention economics.",
+        "Get a paid feasibility study or LOI that names the KPI (kWh, peak demand, waste, emissions).",
+        "Pilot with an ESCO or facilities partner who already has site access and procurement trust.",
+        "Price against verified utility savings or avoided compliance fines, not seats."
+      ],
+      "wedges": [
+        "Peak-demand alert and load-shed playbook for one facility type",
+        "HVAC setpoint optimizer for multi-site SMB portfolios",
+        "Waste-stream sorter/audit helper for one industrial process",
+        "EV fleet charging scheduler for one depot network",
+        "Scope-3 evidence packager for one supplier category"
+      ],
+      "antiPatterns": [
+        "Generic carbon dashboard with no operational control",
+        "Climate marketplace for everything",
+        "Hardware rollout before software proof of decision quality"
+      ],
+      "successSignals": [
+        "Facility manager trusts the baseline enough to act",
+        "Verified kWh/cost move in the pilot window",
+        "Procurement path or utility program identified",
+        "Second site requested without discounting"
+      ],
+      "hiddenOpportunity": "Own one verified facility KPI with operators, then expand site-by-site with proof attached."
+    },
+    "media": {
+      "label": "Media / Content / Entertainment",
+      "aliases": [
+        "media",
+        "content",
+        "entertainment",
+        "publishing",
+        "creator",
+        "news"
+      ],
+      "buyer": "creators, editors, studio ops, or brand marketers accountable for output volume and distribution ROI",
+      "channel": "creator communities, agency partnerships, CMS/plugin marketplaces, and niche publisher networks",
+      "moat": "format-specific workflows, rights/metadata, audience performance data, and distribution integrations",
+      "risk": "platform dependency, thin IP ownership, crowded tooling, and vanity engagement metrics",
+      "urgentJob": "ship a recurring content format faster with measurable audience or revenue lift",
+      "fatalMistakes": [
+        "Optimizing for views instead of owned audience or revenue",
+        "Building a horizontal content AI instead of one format + distribution loop",
+        "Ignoring rights, licensing, and brand-safety constraints",
+        "Chasing platform algorithms without a retention or monetization plan",
+        "Confusing creator compliments with willingness to pay"
+      ],
+      "experiments": [
+        "Produce one recurring format manually for 5 customers and measure time saved + output quality.",
+        "Sell a paid production slot or seat before automating the pipeline.",
+        "A/B the same content with vs without the workflow on a real channel and track CTR/retention/revenue.",
+        "Interview 8 editors/creators about the single most hated handoff in their publish calendar."
+      ],
+      "wedges": [
+        "Show-notes + clip packager for one podcast niche",
+        "Newsletter draft-to-publish assistant for one B2B vertical",
+        "UGC rights + brand-safety checker for one commerce category",
+        "Local-news brief generator tied to one CMS",
+        "Sponsor-read matching workflow for mid-size creators"
+      ],
+      "antiPatterns": [
+        "Another generic AI writing app",
+        "Creator marketplace with no production moat",
+        "Viral growth hacks without an owned audience loop"
+      ],
+      "successSignals": [
+        "Creators pay for the production slot",
+        "Publish cadence increases without quality drop",
+        "Owned audience or revenue metric moves",
+        "Team adopts it into the weekly calendar"
+      ],
+      "hiddenOpportunity": "Own one format + distribution workflow with performance data, not another blank-page AI writer."
     }
-  }
+  },
+  "note": "v2 expansion: every sector now has at least 5 fatalMistakes, 4 experiments, 5 wedges, 3 antiPatterns, and 4 successSignals; added clean_technology and media."
 }
