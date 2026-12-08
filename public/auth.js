@@ -117,8 +117,9 @@
     paintNavUser,
   };
 
-  // Gate protected app pages as early as possible (landing/login are open).
-  const file = (window.location.pathname.split("/").pop() || "index.html").toLowerCase();
+  // Gate protected app pages as early as possible (landing/login and "/" stay open).
+  const rawFile = window.location.pathname.split("/").pop() || "";
+  const file = rawFile.toLowerCase();
   if (["index.html", "simulation.html", "learning.html"].includes(file)) {
     const session = requireAuth();
     if (session) {

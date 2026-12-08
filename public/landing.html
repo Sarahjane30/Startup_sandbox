@@ -61,7 +61,11 @@
     (function () {
       const session = window.SandboxAuth.getSession();
       if (session?.email) {
-        document.querySelector(".landing-cta-primary")?.setAttribute("href", "index.html");
+        const primary = document.querySelector(".landing-cta-primary");
+        if (primary) {
+          primary.setAttribute("href", "index.html");
+          primary.textContent = "Open app";
+        }
         const cta = document.querySelector(".nav-cta");
         if (cta) {
           cta.setAttribute("href", "index.html");
