@@ -1,1 +1,11 @@
 ﻿company_name,domain,country,sector,stage,employees,founded_year,ticker
+Stripe,stripe.com,United States,Fintech payments infrastructure,Late stage private,8000,2010,
+Airbnb,airbnb.com,United States,Travel marketplace,Public,7000,2008,ABNB
+Spotify,spotify.com,Sweden,Audio streaming,Public,7300,2006,SPOT
+Shopify,shopify.com,Canada,E-commerce software,Public,8100,2006,SHOP
+Uber,uber.com,United States,Mobility and delivery marketplace,Public,31000,2009,UBER
+Netflix,netflix.com,United States,Video streaming,Public,14000,1997,NFLX
+Figma,figma.com,United States,Collaborative design software,Public,1600,2012,FIG
+Canva,canva.com,Australia,Online design platform,Late stage private,5000,2012,
+Notion,notion.so,United States,Productivity software,Late stage private,800,2013,
+OpenAI,openai.com,United States,Artificial intelligence research and products,Late stage private,3000,2015,

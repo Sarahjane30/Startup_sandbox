@@ -2,13 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Startup Sandbox — Validate. Simulate. Learn.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="auth.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
   <div class="cursor-glow" id="cursorGlow"></div>
@@ -19,12 +21,17 @@
   <nav class="navbar">
     <div class="nav-inner wrap">
       <a href="index.html" class="logo">SANDBOX<span class="logo-dot">.</span></a>
-      <div class="nav-links">
+      <button type="button" class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false">Menu</button>
+      <div class="nav-links" id="navLinks">
         <a href="index.html" class="nav-link is-active">Analyze</a>
-        <a href="simulation.html" class="nav-link">Simulate</a>
-        <a href="learning.html" class="nav-link">Learn</a>
+        <a href="#ideaValidator" class="nav-link">Validate Idea</a>
+        <a href="Simulation.html" class="nav-link">Simulate</a>
+        <a href="Learning.html" class="nav-link">Learn</a>
       </div>
-      <a href="simulation.html" class="nav-cta">Run Simulation →</a>
+      <div class="nav-end">
+        <div id="navUserSlot" class="nav-user-slot"></div>
+        <a href="Simulation.html" class="nav-cta">Run Simulation →</a>
+      </div>
     </div>
   </nav>
 
@@ -185,7 +192,7 @@
     <div class="page-divider"></div>
 
     <!-- IDEA VALIDATOR -->
-    <section class="idea-section">
+    <section class="idea-section" id="ideaValidator">
       <div class="section-eyebrow">// DEEP DIVE IDEA LAB</div>
       <h2 class="section-h2">Validate Your<br/><span class="grad">Startup Idea.</span></h2>
       <p class="hero-lead">Enter your idea and get an instant strategic breakdown from AI.</p>
@@ -203,11 +210,35 @@
             <option value="food_services">Food / Hospitality</option>
             <option value="manufacturing">Manufacturing / Logistics</option>
             <option value="information">Software / AI / Data</option>
+            <option value="clean_technology">Clean Technology</option>
+            <option value="media">Media</option>
           </select>
         </div>
+        <div class="idea-founder-grid">
+          <label class="idea-control-label" for="founderStage">Founder stage
+            <select id="founderStage" class="idea-sector-select">
+              <option value="idea">Idea</option>
+              <option value="mvp">MVP</option>
+              <option value="pre_seed">Pre-seed</option>
+              <option value="seed">Seed</option>
+              <option value="series_a">Series A</option>
+              <option value="growth">Growth</option>
+            </select>
+          </label>
+          <label class="idea-control-label" for="founderBudget">Budget (USD)
+            <input id="founderBudget" class="idea-sector-select" type="number" min="0" step="1000" placeholder="e.g. 50000" />
+          </label>
+          <label class="idea-control-label span-2" for="founderSkills">Skills
+            <input id="founderSkills" class="idea-sector-select" type="text" placeholder="e.g. sales, veterinary ops, ML, fundraising" />
+          </label>
+        </div>
         <textarea id="ideaInput" placeholder="Paste your startup idea here. Include: who the customer is, what problem you solve, how your product works, and how you make money."></textarea>
-        <button id="ideaBtn" class="idea-submit-btn">VALIDATE IDEA →</button>
+        <div class="idea-action-row">
+          <button id="ideaBtn" class="idea-submit-btn">VALIDATE IDEA →</button>
+          <button id="ideaImproveBtn" class="idea-secondary-btn" type="button">IMPROVE &amp; RESCORE</button>
+        </div>
         <div id="ideaStatus" class="idea-status" aria-live="polite"></div>
+        <div id="ideaHistory" class="idea-history" hidden></div>
       </div>
     </section>
 
@@ -225,7 +256,29 @@
         </div>
       </div>
 
-      <div class="idea-grid">
+      <div class="idea-toolbar">
+        <div class="idea-view-toggle" role="tablist" aria-label="Result view">
+          <button type="button" class="idea-view-btn is-active" data-view="summary" role="tab" aria-selected="true">Summary</button>
+          <button type="button" class="idea-view-btn" data-view="detailed" role="tab" aria-selected="false">Detailed</button>
+        </div>
+        <div class="idea-toolbar-actions">
+          <button type="button" id="ideaMdBtn" class="idea-pdf-btn">Download Markdown</button>
+          <button type="button" id="ideaPdfBtn" class="idea-pdf-btn">Download PDF</button>
+        </div>
+      </div>
+
+      <div id="ideaBeforeAfter" class="idea-before-after" hidden></div>
+      <div id="ideaSummary" class="idea-summary"></div>
+
+      <div class="idea-grid" id="ideaDetailed">
+        <article class="card span-2" id="ideaScoreCard">
+          <div class="card-label primary-label">HOW THIS SCORE WAS CALCULATED</div>
+          <div id="ideaScoreBreakdown" class="card-text"></div>
+        </article>
+        <article class="card span-2" id="ideaExplainCard">
+          <div class="card-label">XGBOOST FEATURE CONTRIBUTIONS</div>
+          <div id="ideaExplainability" class="card-text">Run validation to see top drivers.</div>
+        </article>
         <article class="card">
           <div class="card-label">🧬 IDEA MUTATIONS</div>
           <div id="ideaMutations" class="card-text">...</div>
@@ -258,14 +311,14 @@
     <!-- CTA TO OTHER PAGES -->
     <section class="cta-section">
       <div class="cta-cards">
-        <a href="simulation.html" class="cta-card">
+        <a href="Simulation.html" class="cta-card">
           <div class="cta-icon">🔮</div>
           <div class="cta-label">SIMULATION ENGINE</div>
           <div class="cta-title">Project Your Future</div>
           <p class="cta-desc">See 3-month, 6-month, and 1-year trajectories for your startup idea.</p>
           <div class="cta-arrow">→</div>
         </a>
-        <a href="learning.html" class="cta-card">
+        <a href="Learning.html" class="cta-card">
           <div class="cta-icon">🎮</div>
           <div class="cta-label">LEARNING PLATFORM</div>
           <div class="cta-title">Learn Like Duolingo</div>
@@ -282,13 +335,15 @@
       <div class="logo-sm">SANDBOX<span class="logo-dot">.</span></div>
       <div class="footer-nav">
         <a href="index.html">Analyze</a>
-        <a href="simulation.html">Simulate</a>
-        <a href="learning.html">Learn</a>
+        <a href="Simulation.html">Simulate</a>
+        <a href="Learning.html">Learn</a>
       </div>
       <div class="footer-copy">Startup Sandbox 2026</div>
     </div>
   </footer>
 
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="ideaReport.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

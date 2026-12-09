@@ -1,6 +1,7 @@
 import { PORT } from "./src/config.mjs";
 import { warmMlWorker } from "./src/ideaAnalysis.mjs";
 import { createAppServer } from "./src/routes.mjs";
+import { startDailyStartupScrapeScheduler } from "./src/startupScrapeLog.mjs";
 
 const server = createAppServer();
 
@@ -15,4 +16,5 @@ server.on("error", (err) => {
 server.listen(PORT, () => {
   console.log(`startup-sandbox running at http://localhost:${PORT}`);
   warmMlWorker();
+  startDailyStartupScrapeScheduler();
 });

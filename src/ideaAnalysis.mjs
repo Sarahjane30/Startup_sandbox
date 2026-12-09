@@ -1,17 +1,73 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Type } from "@google/genai";
-import { IDEA_CACHE_TTL_MS, IDEA_DATASET_MATCH_THRESHOLD, IDEA_LIVE_TIMEOUT_MS, LIVE_CACHE_TTL_MS, GEMINI_IDEA_MODEL, USE_GEMINI_IDEA_FEEDBACK, ai, ideaDataDir } from "./config.mjs";
-import { cachedAsync, fetchText, norm, parseCsv, safeText, splitKeywords, withTimeout } from "./utils.mjs";
+import { IDEA_CACHE_TTL_MS, IDEA_DATASET_MATCH_THRESHOLD, IDEA_LIVE_TIMEOUT_MS, LIVE_CACHE_TTL_MS, GEMINI_IDEA_MODEL, GEMINI_TIMEOUT_MS, USE_GEMINI_IDEA_FEEDBACK, ai, ideaDataDir } from "./config.mjs";
+import { cachedAsync, fetchJson, fetchText, norm, parseCsv, safeText, splitKeywords, withTimeout } from "./utils.mjs";
+import { getWikipediaSummaryFromTitle, wikiCache } from "./liveData.mjs";
 import { runStartupModel, stopMlWorker } from "./mlWorker.mjs";
+import { DAILY_SCRAPE_CSV, onDatasetReload } from "./startupScrapeLog.mjs";
 
 const ideaAnalysisCache = new Map();
 const publicIdeaCache = new Map();
 let ideaDatasetsPromise = null;
+let sectorAdvicePackPromise = null;
+let sectorAdvicePack = null;
 
+onDatasetReload(() => {
+  ideaDatasetsPromise = null;
+  ideaAnalysisCache.clear();
+});
+
+const SECTOR_ADVICE_PATH = path.join(ideaDataDir, "sector_advice_pack.json");
 
 function containsAny(text, words) {
   return words.some((word) => text.includes(word));
+}
+
+function sectorAdviceKey(sector) {
+  return norm(sector).replace(/\s+/g, "_");
+}
+
+async function loadSectorAdvicePack() {
+  if (sectorAdvicePack) return sectorAdvicePack;
+  if (sectorAdvicePackPromise) return sectorAdvicePackPromise;
+  sectorAdvicePackPromise = readFile(SECTOR_ADVICE_PATH, "utf8")
+    .then((raw) => {
+      sectorAdvicePack = JSON.parse(raw);
+      return sectorAdvicePack;
+    })
+    .catch((err) => {
+      console.warn("Sector advice pack missing/unreadable: " + err.message);
+      sectorAdvicePack = { version: 0, sectors: {} };
+      return sectorAdvicePack;
+    });
+  return sectorAdvicePackPromise;
+}
+
+function getSectorAdvice(sector) {
+  const pack = sectorAdvicePack || { sectors: {} };
+  const sectors = pack.sectors || {};
+  const key = sectorAdviceKey(sector);
+  if (sectors[key]) return sectors[key];
+  const spaced = norm(sector);
+  for (const [id, advice] of Object.entries(sectors)) {
+    const aliases = [id, advice.label, ...(advice.aliases || [])].map((value) => norm(value));
+    if (aliases.includes(spaced) || aliases.includes(key.replace(/_/g, " "))) return advice;
+  }
+  return sectors.information || sectors.unknown || null;
+}
+
+function getSectorProfile(sector) {
+  const advice = getSectorAdvice(sector);
+  const fallback = SECTOR_EXTRACTION_PROFILES[sector] || SECTOR_EXTRACTION_PROFILES.information;
+  if (!advice) return fallback;
+  return {
+    channel: advice.channel || fallback.channel,
+    moat: advice.moat || fallback.moat,
+    risk: advice.risk || fallback.risk,
+    buyer: advice.buyer,
+    urgentJob: advice.urgentJob
+  };
 }
 
 function clampScore(value) {
@@ -223,18 +279,19 @@ function extractIdeaJob(idea, sector) {
       : method
       ? `AI-assisted ${cleanLearningJob} prep for ${buyer} with ${method}`
       : `AI-assisted ${cleanLearningJob} prep for ${buyer}`;
+    const eduProfile = getSectorProfile("education");
     return {
       wedge,
       buyer,
       channel: lower.includes("teacher") || lower.includes("school")
         ? "teacher communities, school pilots, and student ambassador loops"
-        : "student communities, tutoring centers, creator educators, and campus ambassadors",
-      moat: "learner progress data, curriculum-specific workflows, tutor/teacher distribution, and repeated outcome proof",
-      risk: "weak learning outcomes, school sales friction, and generic AI study-tool positioning"
+        : (eduProfile.channel || "student communities, tutoring centers, creator educators, and campus ambassadors"),
+      moat: eduProfile.moat || "learner progress data, curriculum-specific workflows, tutor/teacher distribution, and repeated outcome proof",
+      risk: eduProfile.risk || "weak learning outcomes, school sales friction, and generic AI study-tool positioning"
     };
   }
 
-  const profile = SECTOR_EXTRACTION_PROFILES[sector] || SECTOR_EXTRACTION_PROFILES.information;
+  const profile = getSectorProfile(sector);
   return extractProfiledIdeaJob(raw, sector, profile);
 
   const customerPatterns = [
@@ -370,14 +427,26 @@ function ideaUseCase(idea, sector) {
 
 function buildDomainVariants(idea, sector, topFailure, topSuccess, topReference, publicContext = []) {
   const useCase = ideaUseCase(idea, sector);
+  const advice = getSectorAdvice(sector);
   const benchmark = topReference?.name || topSuccess?.name || publicContext[0]?.title || "the closest live comparable";
-  const failureLesson = sectorRelevantFailureLesson(sector, topFailure, "scaling before figuring out retention");
-  
+  const failureLesson = sectorRelevantFailureLesson(sector, topFailure, advice?.fatalMistakes?.[0] || "scaling before figuring out retention");
+  const failureName = safeText(topFailure?.name) || "the nearest failed peer";
+  const packWedges = (advice?.wedges || []).filter(Boolean);
+
+  // Evidence-first: lead with matched failure + user wedge, then sector pack angles.
+  const evidenceLead = `Evidence wedge: rebuild around "${useCase.wedge}" and explicitly invert ${failureName}'s failure mode ("${failureLesson}").`;
+  const distribution = packWedges[1]
+    || `Distribution-first version: acquire users through ${useCase.channel}, then benchmark retention against ${benchmark}.`;
+  const premium = packWedges[2]
+    || `Premium version: sell a paid monthly navigator for super-users or extreme-need customers in this segment.`;
+  const moat = packWedges[3]
+    || `Data-moat version: collect structured usage and outcome data so the product improves beyond a generic wrapper.`;
+
   return [
-    `Trust-first version: build a high-trust wedge and explicitly avoid "${failureLesson}" with escalation rules and human review for scary cases.`,
-    `Distribution-first version: acquire users through ${useCase.channel}, then benchmark retention against ${benchmark}.`,
-    `Premium version: sell a paid monthly navigator for super-users or extreme-need customers in this segment.`,
-    `Data-moat version: collect structured usage and outcome data so the product improves beyond a generic wrapper.`
+    evidenceLead,
+    `${packWedges[0] ? packWedges[0] : "Trust-first version: add escalation rules and human review for scary cases"}. Keep avoiding "${failureLesson}".`,
+    `${distribution}. Benchmark against ${benchmark}.`,
+    `${premium} ${moat}`.trim()
   ];
 }
 
@@ -399,40 +468,57 @@ function sectorRelevantFailureLesson(sector, topFailure, fallback) {
     : fallback;
 }
 
-function buildDomainExperiments(idea, sector, variants) {
+function buildDomainExperiments(idea, sector, variants, topFailure = null) {
   const useCase = ideaUseCase(idea, sector);
-  if (sector === "pet care") {
-    return [
-      `The Customer Interrogation: Interview 10 pet owners. Force them to rank their exact pain, current workaround, and budget before you show anything.`,
-      `The Wizard of Oz: Manually triage 3 paying customers behind the scenes with a real vet before you build any automation.`,
-      `The Harsh A/B Test: Pit broad AI positioning against "${variants[0]}". Measure qualified booked calls, not just email signups.`
-    ];
+  const advice = getSectorAdvice(sector);
+  const packExperiments = (advice?.experiments || []).filter(Boolean).slice(0, 2);
+  const failureLesson = sectorRelevantFailureLesson(sector, topFailure, advice?.fatalMistakes?.[0] || "scaling before retention");
+  const failureName = safeText(topFailure?.name);
+
+  const evidenceExperiment = failureName
+    ? `Evidence test: design a 2-week pilot that would have prevented "${failureName}" (${failureLesson}). Success = paid commitment, not signups.`
+    : `Evidence test: run a 2-week pilot for "${useCase.wedge}" where success = paid commitment, not signups.`;
+
+  const experiments = [evidenceExperiment, ...packExperiments].slice(0, 3);
+  while (experiments.length < 3) {
+    experiments.push(
+      experiments.length === 1
+        ? `Interview 10 ${useCase.buyer}s about last week's workaround and budget before demoing anything.`
+        : `A/B your broad pitch against "${variants?.[0] || useCase.wedge}". Measure booked calls.`
+    );
   }
-  return [
-    `The Customer Interrogation: Interview 10 ${useCase.buyer}s. Force them to rank their exact pain, current workaround, and budget before you even show the product.`,
-    `The Wizard of Oz: Manually deliver ${useCase.wedge} for 3 paying customers behind the scenes before you build any automation.`,
-    `The Harsh A/B Test: Pit broad AI positioning against "${variants[0]}". Don't measure email signups—measure qualified booked calls.`
-  ];
+  if (variants?.[0]) {
+    experiments[experiments.length - 1] = `${experiments[experiments.length - 1]} Compare against: "${variants[0]}".`;
+  }
+  return experiments;
 }
 
-function buildMistakePredictor(idea, sector, riskList) {
+function buildMistakePredictor(idea, sector, riskList, topFailure = null) {
   const useCase = ideaUseCase(idea, sector);
-  if (sector === "pet care") {
-    return `Your fatal mistake will be overclaiming what AI can safely do. Keep the product strictly in triage and routing until you have vet-reviewed outcome data. Dataset red flag: ${riskList}.`;
+  const advice = getSectorAdvice(sector);
+  const topMistake = advice?.fatalMistakes?.[0];
+  const failureLesson = sectorRelevantFailureLesson(sector, topFailure, "");
+  const failureBit = topFailure?.name && failureLesson
+    ? ` Nearest failure (${topFailure.name}): ${failureLesson}.`
+    : "";
+  if (topMistake) {
+    return `Your fatal mistake will be: ${topMistake}.${failureBit} Narrow to ${useCase.wedge}. Dataset red flag: ${riskList}.`;
   }
-  return `Your fatal mistake will be staying too broad. A generic ${sector} wrapper is trivial to ignore and trivial to copy. Narrow your focus to ${useCase.wedge}, prove it works, and watch out for this dataset red flag: ${riskList}.`;
+  return `Your fatal mistake will be staying too broad.${failureBit} Narrow to ${useCase.wedge}. Dataset red flag: ${riskList}.`;
 }
 
 function buildCopycatMoat(idea, sector, successList, failureList, referenceList, publicList, publicContext = []) {
   const useCase = ideaUseCase(idea, sector);
-  if (sector === "pet care") {
-    const liveNames = publicContext.map((x) => x.title).filter(Boolean).slice(0, 3).join(", ");
-    const contextMeaning = liveNames
-      ? `${liveNames} show that pet owners already use digital services around pet care, but they do not prove demand for AI diagnosis.`
-      : "The dataset/live search did not find a close enough comparable, so treat this as an unvalidated wedge rather than a proven category.";
-    return `<strong>Dataset matches:</strong> ${successList}<br/><br/><strong>Failure matches:</strong> ${failureList}<br/><br/><strong>Live context:</strong> ${publicList}<br/><br/><strong>What it means:</strong> ${contextMeaning} Your real moat is ${useCase.moat}. Do not compete as a generic pet chatbot; compete as a trusted triage layer that helps owners decide when to contact a vet.`;
-  }
-  return `<strong>Semantic success matches:</strong> ${successList}<br/><br/><strong>Semantic failure matches:</strong> ${failureList}<br/><br/><strong>YC/AI references:</strong> ${referenceList}<br/><br/><strong>Public context:</strong> ${publicList}<br/><br/><strong>Moat requirement:</strong> win through ${useCase.moat}.`;
+  const advice = getSectorAdvice(sector);
+  const anti = advice?.antiPatterns?.[0];
+  const liveNames = publicContext.map((x) => x.title).filter(Boolean).slice(0, 3).join(", ");
+  const contextMeaning = liveNames
+    ? `${liveNames} show adjacent activity in ${sector}, but do not by themselves prove paid demand for this exact wedge.`
+    : "The dataset/live search did not find a close enough comparable, so treat this as an unvalidated wedge rather than a proven category.";
+  const moatLine = anti
+    ? `Your real moat is ${useCase.moat}. Avoid becoming "${anti}".`
+    : `Your real moat is ${useCase.moat}.`;
+  return `<strong>Dataset matches:</strong> ${successList}<br/><br/><strong>Failure matches:</strong> ${failureList}<br/><br/><strong>YC/AI references:</strong> ${referenceList}<br/><br/><strong>Live context:</strong> ${publicList}<br/><br/><strong>What it means:</strong> ${contextMeaning} ${moatLine}`;
 }
 
 function extractIdeaQueries(idea, features = {}) {
@@ -455,8 +541,8 @@ function extractIdeaQueries(idea, features = {}) {
 }
 
 const IDEA_SECTOR_KEYWORDS = {
-  pet_care: ["pet", "pets", "dog", "dogs", "cat", "cats", "veterinary", "vet", "animal", "grooming"],
-  finance: ["finance", "fintech", "bank", "loan", "insurance", "payment", "wallet", "invest", "credit", "accounting", "invoice", "invoices", "cash flow", "cashflow", "bill", "bills", "payroll", "bookkeeping", "tax"],
+  pet_care: ["pet", "pets", "dog", "dogs", "cat", "cats", "veterinary", "vet", "animal", "grooming", "petcare"],
+  finance: ["finance", "fintech", "bank", "loan", "insurance", "payment", "wallet", "invest", "credit", "accounting", "invoice", "invoices", "cash flow", "cashflow", "bill", "bills", "payroll", "bookkeeping", "tax", "money", "cash", "banking"],
   health_care: ["health", "medical", "doctor", "hospital", "patient", "clinic", "medicine", "therapy", "diagnosis"],
   education: ["education", "school", "student", "teacher", "learn", "course", "tutor", "exam", "edtech"],
   retail: ["retail", "shop", "store", "commerce", "marketplace", "delivery", "fashion", "consumer"],
@@ -657,17 +743,19 @@ async function loadIdeaDatasets() {
     readCsv("master_failure_dataset.csv"),
     readCsv("yc_companies.csv"),
     readCsv("Y_Combinator_2025.csv"),
-    readCsv("AI_Companies.csv")
-  ]).then(([training, failures, yc, yc2025, aiCompanies]) => {
+    readCsv("AI_Companies.csv"),
+    readCsv(DAILY_SCRAPE_CSV)
+  ]).then(([training, failures, yc, yc2025, aiCompanies, dailyScraped]) => {
     const trainingWithSector = training.map((row) => ({ ...row, _sectorGroup: normalizeIdeaSector(rowPick(row, "sector")) }));
     const successRows = trainingWithSector.filter((row) => rowPick(row, "target") === "1");
     const labeledFailureRows = trainingWithSector.filter((row) => rowPick(row, "target") === "0");
     const failureRows = failures.map((row) => ({ ...row, _sectorGroup: normalizeIdeaSector(rowPick(row, "Sector")) }));
-    const references = [...yc, ...yc2025, ...aiCompanies];
+    const references = [...yc, ...yc2025, ...aiCompanies, ...dailyScraped];
     return {
       training,
       failures,
       references,
+      dailyScraped,
       indexes: {
         successes: buildRowVectorIndex(
           successRows,
@@ -903,17 +991,40 @@ async function runFastIdeaModel(payload) {
   };
 }
 
+function sectorAdviceContextFallback(features = {}) {
+  const advice = getSectorAdvice(features.sector_group || features.sectorGroup || "information");
+  if (!advice) return [];
+  const label = safeText(advice.label) || "Sector";
+  const extract = [
+    safeText(advice.urgentJob) && `Urgent job: ${advice.urgentJob}`,
+    safeText(advice.buyer) && `Buyer: ${advice.buyer}`,
+    safeText(advice.channel) && `Channel: ${advice.channel}`,
+    safeText(advice.moat) && `Moat: ${advice.moat}`,
+    safeText(advice.risk) && `Risk: ${advice.risk}`,
+  ].filter(Boolean).join(" ");
+  if (!extract) return [];
+  return [{
+    query: label,
+    title: `${label} sector context`,
+    description: safeText(advice.hiddenOpportunity) || "Sector advice pack fallback",
+    extract,
+    url: "",
+    source: "sector_advice_pack"
+  }];
+}
+
 async function getPublicIdeaContext(idea, features = {}) {
-  const queries = extractIdeaQueries(idea, features);
+  const queries = extractIdeaQueries(idea, features).slice(0, 2);
   const queryResults = await Promise.all(queries.map(async (query) => {
-    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=${encodeURIComponent(query)}`;
-    const search = await fetchJson(searchUrl).catch(() => null);
-    const summaries = await Promise.all((search?.query?.search || []).map(async (item) => {
+    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=2&srsearch=${encodeURIComponent(query)}`;
+    const search = await withTimeout(fetchJson(searchUrl).catch(() => null), 2500, null);
+    const titles = (search?.query?.search || []).slice(0, 2);
+    const summaries = await Promise.all(titles.map(async (item) => {
       const summary = await cachedAsync(
         wikiCache,
         norm(item.title),
         LIVE_CACHE_TTL_MS,
-        () => getWikipediaSummaryFromTitle(item.title).catch(() => null)
+        () => withTimeout(getWikipediaSummaryFromTitle(item.title).catch(() => null), 2500, null)
       );
       if (!summary?.extract) return null;
       return {
@@ -928,15 +1039,17 @@ async function getPublicIdeaContext(idea, features = {}) {
     return summaries.filter(Boolean);
   }));
   const wikiResults = queryResults.flat();
-  const webResults = wikiResults.length >= 2
+  const webResults = wikiResults.length >= 1
     ? []
-    : (await Promise.all(queries.map((query) => getSearchIdeaContext(query, idea, features)))).flat();
-  const results = [...wikiResults, ...webResults];
+    : (await Promise.all(queries.map((query) => withTimeout(getSearchIdeaContext(query, idea, features), 2000, [])))).flat();
+  const packFallback = wikiResults.length + webResults.length > 0 ? [] : sectorAdviceContextFallback(features);
+  const results = [...wikiResults, ...webResults, ...packFallback];
   const seen = new Set();
   return results.filter((item) => {
-    const key = item.title.toLowerCase();
-    if (seen.has(key)) return false;
+    const key = String(item.title || "").toLowerCase();
+    if (!key || seen.has(key)) return false;
     seen.add(key);
+    if (item.source === "sector_advice_pack") return true;
     return isUsefulPublicIdeaContext(item, idea, features);
   }).slice(0, 5);
 }
@@ -988,8 +1101,8 @@ function buildMlIdeaAnalysis(idea, ml) {
     : "No extra public-source context was needed or available.";
   const refinedIdeas = [
     `${variants[0]} Benchmark purely against ${topReference?.name || topSuccess?.name || "the closest reference"}—stop comparing yourself to generic AI wrappers.`,
-    `${variants[3]} Package this entirely around a paid outcome. If your conversion is worse than the failed ${topFailure?.name || "comparable startup"}, you are dead.`,
-    `${variants[4]} If your data moat isn't strong enough to protect against ${topRisk?.risk || "the top risk"}, don't even start.`
+    `${variants[2] || variants[1]} Package this around a paid outcome. If conversion is worse than failed ${topFailure?.name || "comparable startup"}, stop.`,
+    `${variants[3] || variants[1]} If your moat cannot defend against ${topRisk?.risk || "the top risk"}, do not scale yet.`
   ];
 
   return {
@@ -1007,11 +1120,23 @@ function buildMlIdeaAnalysis(idea, ml) {
       ? `The Anti-Failure Pivot: Invert the ${topFailure.name} failure (${topFailure.whyFailed || topFailure.takeaway}). Build the absolute smallest paid product that proves the opposite is true.`
       : `The Brutal Pivot: Turn the idea into exactly ${sectorUseCase.wedge}, and force sales through ${sectorUseCase.channel}.`,
     copycatRisk: buildCopycatMoat(idea, sector, successList, failureList, referenceList, publicList, publicContext),
-    liveExperiments: buildDomainExperiments(idea, sector, variants),
-    mistakePredictor: buildMistakePredictor(idea, sector, riskList),
-    hiddenOpportunity: topSuccess?.name
-      ? `The Stealth Wedge: Use ${topSuccess.name} as the benchmark, but pick a painfully narrow customer and a desperate job-to-be-done. Do not compete as a generic ${sector} product.`
-      : `The Bleeding Neck: The strongest opportunity is ${sectorUseCase.wedge} because it sits next to an urgent, high-budget pain instead of a casual nice-to-have.`,
+    liveExperiments: buildDomainExperiments(idea, sector, variants, topFailure),
+    mistakePredictor: buildMistakePredictor(idea, sector, riskList, topFailure),
+    hiddenOpportunity: (() => {
+      const advice = getSectorAdvice(sector);
+      const evidenceBit = topFailure?.name
+        ? ` Use ${topFailure.name}'s post-mortem as the constraint.`
+        : "";
+      if (advice?.hiddenOpportunity) {
+        const peer = topReference?.name || topSuccess?.name;
+        return peer
+          ? `${advice.hiddenOpportunity} Benchmark against ${peer}.${evidenceBit}`
+          : `${advice.hiddenOpportunity}${evidenceBit}`;
+      }
+      return topSuccess?.name
+        ? `The Stealth Wedge: Use ${topSuccess.name} as the benchmark, but pick a painfully narrow customer and a desperate job-to-be-done. Do not compete as a generic ${sector} product.${evidenceBit}`
+        : `The Bleeding Neck: The strongest opportunity is ${sectorUseCase.wedge} because it sits next to an urgent, high-budget pain instead of a casual nice-to-have.${evidenceBit}`;
+    })(),
     advancedFeedback: {
       verdict: decision,
       retrievalModel: comparables.retrievalModel || "unknown",
@@ -1022,6 +1147,16 @@ function buildMlIdeaAnalysis(idea, ml) {
       referenceComparables: referenceMatches,
       publicContext,
       sectorRisks: riskPatterns,
+      scoreDrivers: ml.scoreDrivers || null,
+      sectorAdvice: getSectorAdvice(sector)
+        ? {
+            sector: sectorAdviceKey(sector),
+            label: getSectorAdvice(sector).label,
+            fatalMistakes: getSectorAdvice(sector).fatalMistakes || [],
+            successSignals: getSectorAdvice(sector).successSignals || [],
+            sourceVersion: sectorAdvicePack?.version || null
+          }
+        : null,
       nextMove: refinedIdeas[0]
     },
     ml: {
@@ -1031,10 +1166,15 @@ function buildMlIdeaAnalysis(idea, ml) {
       threshold: ml.threshold,
       prediction: ml.label,
       modelPredictions: ml.modelPredictions || {},
+      ensembleWeights: ml.ensembleWeights || {},
+      weightSelection: ml.weightSelection || null,
+      scoreDrivers: ml.scoreDrivers || null,
+      featureContributions: ml.featureContributions || [],
       calibratedScore: score,
       scoreDetails,
       features,
-      comparables
+      comparables,
+      sectorAdviceVersion: sectorAdvicePack?.version || null
     }
   };
 }
@@ -1078,6 +1218,22 @@ function calibrateIdeaScore(idea, ml) {
     bestPositiveSimilarity: Number(bestPositive.toFixed(3)),
     bestFailureSimilarity: Number(bestFailure.toFixed(3)),
     dominantRiskRate: Number(primaryRiskRate.toFixed(2)),
+    confidenceShrink: Number(confidenceShrink.toFixed(3)),
+    aiPenalty,
+    clarityParts: [
+      { label: signals.hasCustomer ? "Customer named" : "No clear customer", value: signals.hasCustomer ? 4 : -5 },
+      { label: signals.revenueModel !== "paid pilot" ? "Pricing model stated" : "No pricing model stated", value: signals.revenueModel !== "paid pilot" ? 3 : -2 },
+      ...(aiPenalty ? [{ label: "AI without a data/workflow moat", value: -aiPenalty }] : []),
+      ...(fundingBoost ? [{ label: "Funding mentioned", value: fundingBoost }] : [])
+    ],
+    signals: {
+      namesCustomer: Boolean(signals.hasCustomer),
+      statesProblem: Boolean(quality.hasProblem),
+      statesOutcome: Boolean(quality.hasOutcome),
+      namesBuyerOrPricing: Boolean(quality.hasBuyer),
+      hasDistribution: Boolean(quality.hasDistribution),
+      hasMoat: Boolean(quality.hasMoat)
+    },
     explanation: "Score is calibrated from model probability, nearest success/reference matches, nearest failure matches, idea clarity, and dataset depth."
   };
 }
@@ -1233,7 +1389,11 @@ Local model output:
 ${JSON.stringify(compactModelOutput, null, 2)}`;
 
   try {
-    const response = await ai.models.generateContent({
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Gemini review timed out after ${GEMINI_TIMEOUT_MS}ms`)), GEMINI_TIMEOUT_MS);
+    });
+    const response = await Promise.race([timeout, ai.models.generateContent({
       model,
       contents: prompt,
       config: {
@@ -1261,7 +1421,7 @@ ${JSON.stringify(compactModelOutput, null, 2)}`;
           required: ["decisionReason", "verificationSummary", "evidenceWarnings", "scoreReview", "personalizedAdvice", "mutations", "crazyPivot", "copycatRisk", "liveExperiments", "mistakePredictor", "hiddenOpportunity", "nextMove"]
         }
       }
-    });
+    })]).finally(() => clearTimeout(timer));
     return mergeGeminiIdeaFeedback(baseAnalysis, JSON.parse(response.text), model);
   } catch (err) {
     console.warn(`Gemini idea refinement unavailable, returning model feedback: ${err.message}`);
@@ -1287,11 +1447,15 @@ export async function analyzeIdeaText(idea, fields = {}) {
     sector: fields.sector_group || fields.sectorGroup || "",
     funding: fields.funding_total_usd || fields.fundingTotalUsd || "",
     age: fields.company_age || fields.companyAge || "",
+    founderStage: fields.founder_stage || fields.founderStage || "",
+    founderBudget: fields.founder_budget_usd || fields.founderBudgetUsd || fields.budget || "",
+    founderSkills: fields.founder_skills || fields.founderSkills || "",
     live: usePublicSetting ?? "auto",
     variance: Math.random().toString(36).substring(7)
   });
 
   return cachedAsync(ideaAnalysisCache, cacheKey, IDEA_CACHE_TTL_MS, async () => {
+  await loadSectorAdvicePack();
   const ml = await runStartupModel({ ...fields, idea: t });
   const bestDatasetSimilarity = Math.max(
     0,
@@ -1312,27 +1476,43 @@ export async function analyzeIdeaText(idea, fields = {}) {
       IDEA_LIVE_TIMEOUT_MS,
       []
     );
+    if (!ml.publicContext?.length) {
+      ml.publicContext = sectorAdviceContextFallback(ml.features || {});
+    }
   } else {
     ml.publicContext = [];
   }
   const firstStage = buildMlIdeaAnalysis(t, ml);
   const result = await refineIdeaWithGemini(t, firstStage, fields);
+  const liveSources = (ml.publicContext || []).map((item) => item.source).filter(Boolean);
   result.contextStrategy = {
     datasetFirst: true,
     geminiReviewPass: result.llm?.provider === "gemini" && result.llm?.used === true,
     bestDatasetSimilarity: Number(bestDatasetSimilarity.toFixed(3)),
     usedLiveContext: shouldUseLive && ml.publicContext.length > 0,
     liveContextTimedOutOrEmpty: shouldUseLive && ml.publicContext.length === 0,
+    liveSources,
     reason: hasDatasetMatches
       ? "Dataset matches were strong enough, so live lookup was skipped."
-      : "Dataset matches were weak, so live context was attempted with a short timeout."
+      : liveSources.includes("sector_advice_pack")
+        ? "Live web lookup was weak/timed out, so sector advice pack context was used as fallback."
+        : "Dataset matches were weak, so live context was attempted with a short timeout."
   };
   return result;
   });
 }
 
 export function warmMlWorker() {
-  loadIdeaDatasets()
-    .then(() => console.log("idea datasets ready"))
-    .catch((err) => console.warn("Idea dataset warmup skipped: " + err.message));
+  Promise.all([
+    loadIdeaDatasets().then(() => console.log("idea datasets ready")),
+    loadSectorAdvicePack().then((pack) => console.log(`sector advice pack ready (v${pack?.version ?? "?"}, ${Object.keys(pack?.sectors || {}).length} sectors)`))
+  ]).catch((err) => console.warn("Idea warmup skipped: " + err.message));
+
+  // The first Python request pays for interpreter start, sklearn/xgboost imports and model
+  // unpickling (slow on Windows), so pay it at boot instead of on the user's first click.
+  const started = Date.now();
+  console.log("loading ML model (first start can take a little while)...");
+  runStartupModel({ idea: "AI scheduling assistant for small veterinary clinics that charges a monthly subscription" })
+    .then(() => console.log(`ML model ready in ${((Date.now() - started) / 1000).toFixed(1)}s`))
+    .catch((err) => console.warn(`ML model warmup failed: ${err.message.split("\n").slice(-3).join(" ").trim()}`));
 }

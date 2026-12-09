@@ -2,12 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Startup Sandbox - Founder Academy</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script src="auth.js"></script>
 </head>
 <body>
   <div class="cursor-glow" id="cursorGlow"></div>
@@ -20,10 +22,13 @@
       <a href="index.html" class="logo">SANDBOX<span class="logo-dot">.</span></a>
       <div class="nav-links">
         <a href="index.html" class="nav-link">Analyze</a>
-        <a href="simulation.html" class="nav-link">Simulate</a>
-        <a href="learning.html" class="nav-link is-active">Learn</a>
+        <a href="Simulation.html" class="nav-link">Simulate</a>
+        <a href="Learning.html" class="nav-link is-active">Learn</a>
       </div>
-      <a href="simulation.html" class="nav-cta">Run Simulation</a>
+      <div class="nav-end">
+        <div id="navUserSlot" class="nav-user-slot"></div>
+        <a href="Simulation.html" class="nav-cta">Run Simulation</a>
+      </div>
     </div>
   </nav>
 
@@ -86,7 +91,7 @@
           <p class="cta-desc">Apply what you learned by analyzing a real startup or company.</p>
           <div class="cta-arrow">Open</div>
         </a>
-        <a href="simulation.html" class="cta-card">
+        <a href="Simulation.html" class="cta-card">
           <div class="cta-label">SIMULATE</div>
           <div class="cta-title">Test a Founder Decision</div>
           <p class="cta-desc">Use scenarios to practice market, finance, product, and team tradeoffs.</p>
@@ -110,13 +115,13 @@
       <div class="logo-sm">SANDBOX<span class="logo-dot">.</span></div>
       <div class="footer-nav">
         <a href="index.html">Analyze</a>
-        <a href="simulation.html">Simulate</a>
-        <a href="learning.html">Learn</a>
+        <a href="Simulation.html">Simulate</a>
+        <a href="Learning.html">Learn</a>
       </div>
       <div class="footer-copy">Startup Sandbox Learning Platform</div>
     </div>
   </footer>
 
-  <script src="learning.js"></script>
+  <script src="Learning.js"></script>
 </body>
 </html>

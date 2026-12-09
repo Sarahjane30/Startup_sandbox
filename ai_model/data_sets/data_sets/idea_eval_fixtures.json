@@ -1,0 +1,460 @@
+{
+  "version": 1,
+  "purpose": "Small labeled idea set for checking score direction and advice quality after validation changes.",
+  "fixtures": [
+    {
+      "id": "vague-pet-ai",
+      "idea": "ai for pet owners",
+      "expect": {
+        "maxScore": 70,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "pet_care",
+        "adviceMustMentionAny": [
+          "pet",
+          "vet",
+          "triage",
+          "clinic"
+        ]
+      }
+    },
+    {
+      "id": "sharp-pet-triage",
+      "idea": "AI triage for dog owners that routes urgent symptoms to a local vet clinic, sold through clinic partnerships with human review for scary cases",
+      "expect": {
+        "minScore": 55,
+        "sector": "pet_care",
+        "adviceMustMentionAny": [
+          "vet",
+          "clinic",
+          "triage",
+          "interview"
+        ]
+      }
+    },
+    {
+      "id": "vague-pet-social",
+      "idea": "pet social network app",
+      "expect": {
+        "maxScore": 68,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "pet_care",
+        "adviceMustMentionAny": [
+          "pet",
+          "vet",
+          "clinic",
+          "owner"
+        ]
+      }
+    },
+    {
+      "id": "vague-fintech",
+      "idea": "an AI app for money",
+      "expect": {
+        "maxScore": 65,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "finance",
+        "adviceMustMentionAny": [
+          "finance",
+          "fintech",
+          "payment",
+          "invoice",
+          "bank",
+          "loan",
+          "money"
+        ]
+      }
+    },
+    {
+      "id": "sharp-fintech",
+      "idea": "Automated invoice reconciliation for dental clinics that syncs with QuickBooks and flags unpaid claims for office managers",
+      "expect": {
+        "minScore": 55,
+        "sector": "finance",
+        "adviceMustMentionAny": [
+          "pilot",
+          "workflow",
+          "invoice",
+          "compliance",
+          "accounting"
+        ]
+      }
+    },
+    {
+      "id": "vague-banking",
+      "idea": "neobank for everyone",
+      "expect": {
+        "maxScore": 65,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "finance",
+        "adviceMustMentionAny": [
+          "finance",
+          "bank",
+          "compliance",
+          "payment",
+          "money"
+        ]
+      }
+    },
+    {
+      "id": "vague-health",
+      "idea": "AI healthcare app",
+      "expect": {
+        "maxScore": 68,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "health_care",
+        "adviceMustMentionAny": [
+          "clinic",
+          "clinician",
+          "patient",
+          "care",
+          "pilot"
+        ]
+      }
+    },
+    {
+      "id": "sharp-health-docs",
+      "idea": "Specialty documentation assistant for dermatology clinics that drafts visit notes from clinician dictation and cuts after-hours charting",
+      "expect": {
+        "minScore": 55,
+        "sector": "health_care",
+        "adviceMustMentionAny": [
+          "clinic",
+          "clinician",
+          "pilot",
+          "workflow",
+          "documentation"
+        ]
+      }
+    },
+    {
+      "id": "vague-telemedicine",
+      "idea": "online doctor platform",
+      "expect": {
+        "maxScore": 68,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "health_care",
+        "adviceMustMentionAny": [
+          "clinic",
+          "clinician",
+          "patient",
+          "care",
+          "safety"
+        ]
+      }
+    },
+    {
+      "id": "vague-edtech",
+      "idea": "AI tutor for everyone",
+      "expect": {
+        "maxScore": 65,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "adviceMustMentionAny": [
+          "teacher",
+          "school",
+          "budget",
+          "pilot",
+          "student"
+        ]
+      }
+    },
+    {
+      "id": "sharp-edtech",
+      "idea": "Weekly grading assistant for high-school English teachers that turns rubric scores into parent-ready feedback and sells through department pilots",
+      "expect": {
+        "minScore": 55,
+        "sector": "education",
+        "adviceMustMentionAny": [
+          "teacher",
+          "pilot",
+          "school",
+          "budget"
+        ]
+      }
+    },
+    {
+      "id": "vague-learning-platform",
+      "idea": "edtech platform for schools",
+      "expect": {
+        "maxScore": 68,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "education",
+        "adviceMustMentionAny": [
+          "teacher",
+          "school",
+          "budget",
+          "pilot",
+          "student"
+        ]
+      }
+    },
+    {
+      "id": "vague-retail",
+      "idea": "AI for shops",
+      "expect": {
+        "maxScore": 68,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "retail",
+        "adviceMustMentionAny": [
+          "merchant",
+          "store",
+          "retail",
+          "inventory",
+          "sales"
+        ]
+      }
+    },
+    {
+      "id": "sharp-retail-inventory",
+      "idea": "Stockout killer for independent bike shops that syncs with Shopify POS and predicts reorder points for high-turn parts",
+      "expect": {
+        "minScore": 45,
+        "sector": "retail",
+        "adviceMustMentionAny": [
+          "merchant",
+          "inventory",
+          "pilot",
+          "store",
+          "shopify"
+        ]
+      }
+    },
+    {
+      "id": "vague-ecommerce",
+      "idea": "marketplace for everything",
+      "expect": {
+        "maxScore": 65,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "retail",
+        "adviceMustMentionAny": [
+          "merchant",
+          "retail",
+          "marketplace",
+          "store"
+        ]
+      }
+    },
+    {
+      "id": "vague-food",
+      "idea": "restaurant AI app",
+      "expect": {
+        "maxScore": 68,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "food_services",
+        "adviceMustMentionAny": [
+          "restaurant",
+          "kitchen",
+          "menu",
+          "operator",
+          "waste"
+        ]
+      }
+    },
+    {
+      "id": "sharp-food-waste",
+      "idea": "Waste and inventory control for independent pizza shops that ties prep lists to tomorrow's cover forecast and cuts food cost",
+      "expect": {
+        "minScore": 40,
+        "sector": "food_services",
+        "adviceMustMentionAny": [
+          "restaurant",
+          "waste",
+          "inventory",
+          "pilot",
+          "margin"
+        ]
+      }
+    },
+    {
+      "id": "vague-delivery",
+      "idea": "food delivery startup",
+      "expect": {
+        "maxScore": 65,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "food_services",
+        "adviceMustMentionAny": [
+          "restaurant",
+          "operator",
+          "delivery",
+          "food"
+        ]
+      }
+    },
+    {
+      "id": "vague-manufacturing",
+      "idea": "AI for factories",
+      "expect": {
+        "maxScore": 68,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "manufacturing",
+        "adviceMustMentionAny": [
+          "plant",
+          "line",
+          "factory",
+          "operator",
+          "uptime"
+        ]
+      }
+    },
+    {
+      "id": "sharp-manufacturing-downtime",
+      "idea": "Downtime triage assistant for CNC machine shops that prioritizes work orders from vibration alerts and sells through plant-manager pilots",
+      "expect": {
+        "minScore": 45,
+        "sector": "manufacturing",
+        "adviceMustMentionAny": [
+          "plant",
+          "line",
+          "pilot",
+          "maintenance",
+          "operator"
+        ]
+      }
+    },
+    {
+      "id": "vague-industrial-iot",
+      "idea": "industrial IoT platform",
+      "expect": {
+        "maxScore": 68,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "manufacturing",
+        "adviceMustMentionAny": [
+          "plant",
+          "factory",
+          "line",
+          "integration",
+          "manufacturing",
+          "iot",
+          "industrial",
+          "sensor"
+        ]
+      }
+    },
+    {
+      "id": "vague-saas",
+      "idea": "AI productivity tool",
+      "expect": {
+        "maxScore": 65,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "information",
+        "adviceMustMentionAny": [
+          "workflow",
+          "saas",
+          "retention",
+          "wedge",
+          "buyer"
+        ]
+      }
+    },
+    {
+      "id": "sharp-saas-sdr",
+      "idea": "Follow-up email assistant for B2B SDR teams that drafts replies inside Salesforce and prices on meetings booked",
+      "expect": {
+        "minScore": 45,
+        "sector": "information",
+        "adviceMustMentionAny": [
+          "workflow",
+          "pilot",
+          "retention",
+          "sales",
+          "integration"
+        ]
+      }
+    },
+    {
+      "id": "vague-chatgpt-wrapper",
+      "idea": "ChatGPT wrapper for businesses",
+      "expect": {
+        "maxScore": 62,
+        "decisionIncludes": [
+          "NICHE",
+          "PROVE",
+          "REBUILD",
+          "DROP"
+        ],
+        "sector": "information",
+        "adviceMustMentionAny": [
+          "workflow",
+          "generic",
+          "retention",
+          "wedge",
+          "data"
+        ]
+      }
+    }
+  ]
+}

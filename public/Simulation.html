@@ -2,15 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Startup Sandbox - Founder Decision Simulator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="auth.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
 </head>
-<body>
+<body class="sim-theme">
   <div class="cursor-glow" id="cursorGlow"></div>
   <div class="noise"></div>
   <div class="glow glow-1"></div>
@@ -21,10 +23,13 @@
       <a href="index.html" class="logo">SANDBOX<span class="logo-dot">.</span></a>
       <div class="nav-links">
         <a href="index.html" class="nav-link">Analyze</a>
-        <a href="simulation.html" class="nav-link is-active">Simulate</a>
-        <a href="learning.html" class="nav-link">Learn</a>
+        <a href="Simulation.html" class="nav-link is-active">Simulate</a>
+        <a href="Learning.html" class="nav-link">Learn</a>
       </div>
-      <a href="learning.html" class="nav-cta">Start Learning</a>
+      <div class="nav-end">
+        <div id="navUserSlot" class="nav-user-slot"></div>
+        <a href="Learning.html" class="nav-cta">Start Learning</a>
+      </div>
     </div>
   </nav>
 
@@ -33,131 +38,165 @@
       <div class="sim-intro">
         <div>
           <div class="hero-eyebrow">// FOUNDER DECISION SIMULATOR</div>
-          <h1 class="sim-title">Build the startup. Survive the decisions.</h1>
-          <p class="sim-lead">Tune your constraints, describe the company, then run a monthly decision simulation with cash, runway, morale, stress, dilution, and market pressure reacting as you move.</p>
+          <h1 class="sim-title">Build the startup.<br/>Survive the decisions.</h1>
+          <p class="sim-lead">Set your constraints, describe the company, then play monthly decisions against cash, runway, morale, and market pressure.</p>
+          <div class="sim-flow-steps" aria-label="Setup steps">
+            <span class="is-active">1 · Constraints</span>
+            <span>2 · Company</span>
+            <span>3 · Run</span>
+          </div>
         </div>
-        <div class="sim-preview">
+        <aside class="sim-preview" aria-label="Simulation overview">
           <div class="preview-label">First run</div>
-          <div class="preview-value">Up to 24 months</div>
-          <div class="preview-row"><span>Decision cadence</span><strong>Monthly</strong></div>
-          <div class="preview-row"><span>Outputs</span><strong>Metrics + coach notes</strong></div>
-        </div>
+          <div class="preview-value">24 mo</div>
+          <div class="preview-meta">
+            <div><span>Cadence</span><strong>Monthly</strong></div>
+            <div><span>Output</span><strong>Metrics + coach</strong></div>
+          </div>
+        </aside>
       </div>
 
       <div class="sim-builder founder-setup">
         <section class="setup-panel">
           <div class="setup-panel-head">
             <div>
-              <div class="section-eyebrow">Founder constraints</div>
+              <div class="section-eyebrow">Step 1 · Founder constraints</div>
               <h2>Reality settings</h2>
             </div>
-            <p>These inputs shape runway pressure, speed, and risk appetite.</p>
+            <p>These shape runway pressure, speed, and risk appetite.</p>
           </div>
-          <div class="setup-grid">
-            <label class="field-card">
-              <span>Money in hand</span>
-              <input id="money" type="number" min="0" placeholder="25000" value="25000">
-            </label>
-            <label class="field-card">
-              <span>Monthly burn</span>
-              <input id="monthlyBurn" type="number" min="0" placeholder="4000" value="4000">
-            </label>
-            <label class="field-card">
-              <span>Team size</span>
-              <input id="teamSize" type="number" min="1" max="20" placeholder="2" value="2">
-            </label>
-            <label class="field-card">
-              <span>Technical cofounder</span>
-              <select id="technicalCofounder">
-                <option>Yes</option>
-                <option>No</option>
-              </select>
-            </label>
-            <label class="field-card">
-              <span>Founder type</span>
-              <select id="founderType">
-                <option>College student</option>
-                <option>Working professional</option>
-                <option>Full-time founder</option>
-                <option>Repeat founder</option>
-              </select>
-            </label>
-            <label class="field-card">
-              <span>Country</span>
-              <input id="country" placeholder="India" value="India">
-            </label>
-            <label class="field-card">
-              <span>Risk tolerance</span>
-              <select id="riskTolerance">
-                <option>Medium</option>
-                <option>Low</option>
-                <option>High</option>
-              </select>
-            </label>
-            <label class="field-card">
-              <span>Startup stage</span>
-              <select id="startupStage">
-                <option>Idea</option>
-                <option>MVP built</option>
-                <option>Launched pre-revenue</option>
-                <option>Early revenue</option>
-                <option>Scaling</option>
-              </select>
-            </label>
-            <label class="field-card">
-              <span>Existing audience</span>
-              <select id="audience">
-                <option>No audience</option>
-                <option>Small niche audience</option>
-                <option>Large audience</option>
-              </select>
-            </label>
-            <label class="field-card">
-              <span>Industry experience</span>
-              <select id="industryExperience">
-                <option>Medium</option>
-                <option>Low</option>
-                <option>High</option>
-              </select>
-            </label>
-            <label class="field-card">
-              <span>Time commitment</span>
-              <select id="timeCommitment">
-                <option>Part-time</option>
-                <option>Full-time</option>
-                <option>Nights and weekends</option>
-              </select>
-            </label>
-            <label class="field-card">
-              <span>Simulation length</span>
-              <input id="simulationMonths" type="number" min="1" max="24" placeholder="24" value="24">
-            </label>
-            <label class="field-card">
-              <span>Founder personality</span>
-              <select id="personality">
-                <option>Visionary founder</option>
-                <option>Technical founder</option>
-                <option>Marketer founder</option>
-                <option>Perfectionist founder</option>
-                <option>Impulsive founder</option>
-              </select>
-            </label>
+
+          <div class="setup-group">
+            <h3 class="setup-group-title">Capital &amp; burn</h3>
+            <div class="setup-grid">
+              <label class="field-card">
+                <span>Money in hand</span>
+                <div class="field-control has-prefix"><span class="field-prefix">$</span><input id="money" type="number" min="0" placeholder="25000" value="25000"></div>
+              </label>
+              <label class="field-card">
+                <span>Monthly burn</span>
+                <div class="field-control has-prefix"><span class="field-prefix">$</span><input id="monthlyBurn" type="number" min="0" placeholder="4000" value="4000"></div>
+              </label>
+              <label class="field-card">
+                <span>Simulation length</span>
+                <div class="field-control has-suffix"><input id="simulationMonths" type="number" min="1" max="24" placeholder="24" value="24"><span class="field-suffix">months</span></div>
+              </label>
+              <label class="field-card">
+                <span>Risk tolerance</span>
+                <select id="riskTolerance">
+                  <option>Medium</option>
+                  <option>Low</option>
+                  <option>High</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="setup-group">
+            <h3 class="setup-group-title">Team</h3>
+            <div class="setup-grid">
+              <label class="field-card">
+                <span>Team size</span>
+                <input id="teamSize" type="number" min="1" max="20" placeholder="2" value="2">
+              </label>
+              <label class="field-card">
+                <span>Technical cofounder</span>
+                <select id="technicalCofounder">
+                  <option>Yes</option>
+                  <option>No</option>
+                </select>
+              </label>
+              <label class="field-card">
+                <span>Time commitment</span>
+                <select id="timeCommitment">
+                  <option>Part-time</option>
+                  <option>Full-time</option>
+                  <option>Nights and weekends</option>
+                </select>
+              </label>
+              <label class="field-card">
+                <span>Existing audience</span>
+                <select id="audience">
+                  <option>No audience</option>
+                  <option>Small niche audience</option>
+                  <option>Large audience</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="setup-group">
+            <h3 class="setup-group-title">Founder profile</h3>
+            <div class="setup-grid">
+              <label class="field-card">
+                <span>Founder type</span>
+                <select id="founderType">
+                  <option>College student</option>
+                  <option>Working professional</option>
+                  <option>Full-time founder</option>
+                  <option>Repeat founder</option>
+                </select>
+              </label>
+              <label class="field-card">
+                <span>Country</span>
+                <input id="country" placeholder="India" value="India">
+              </label>
+              <label class="field-card">
+                <span>Startup stage</span>
+                <select id="startupStage">
+                  <option>Idea</option>
+                  <option>MVP built</option>
+                  <option>Launched pre-revenue</option>
+                  <option>Early revenue</option>
+                  <option>Scaling</option>
+                </select>
+              </label>
+              <label class="field-card">
+                <span>Industry experience</span>
+                <select id="industryExperience">
+                  <option>Medium</option>
+                  <option>Low</option>
+                  <option>High</option>
+                </select>
+              </label>
+              <label class="field-card span-2">
+                <span>Founder personality</span>
+                <select id="personality">
+                  <option>Visionary founder</option>
+                  <option>Technical founder</option>
+                  <option>Marketer founder</option>
+                  <option>Perfectionist founder</option>
+                  <option>Impulsive founder</option>
+                </select>
+              </label>
+            </div>
           </div>
         </section>
 
         <section class="setup-panel setup-panel-accent">
           <div class="setup-panel-head">
             <div>
-              <div class="section-eyebrow">Startup setup</div>
+              <div class="section-eyebrow">Step 2 · Startup setup</div>
               <h2>Company thesis</h2>
             </div>
-            <p>Give the simulator enough context to make the decisions feel specific.</p>
+            <p>Enough context that monthly decisions feel specific to this company.</p>
           </div>
           <div class="startup-setup">
-            <textarea id="idea" class="sim-textarea" placeholder="Startup idea: who is the customer, what pain do they have, what do you sell, and why now?"></textarea>
+            <div class="sim-presets" id="simPresets">
+              <span>Try a sample</span>
+              <button type="button" class="sim-preset" data-preset="meal">AI meal planner</button>
+              <button type="button" class="sim-preset" data-preset="invoice">Freelancer invoicing</button>
+              <button type="button" class="sim-preset" data-preset="pet">Pet telehealth</button>
+              <button type="button" class="sim-preset" data-preset="tutor">Tutoring marketplace</button>
+              <button type="button" class="sim-preset" data-preset="factory">Factory sensors</button>
+            </div>
+            <label class="idea-field">
+              <span>Startup idea</span>
+              <textarea id="idea" class="sim-textarea" placeholder="Who is the customer, what pain do they have, what do you sell, and why now?"></textarea>
+            </label>
             <div class="setup-grid compact">
               <label class="field-card"><span>Industry</span><input id="industry" placeholder="Fintech, education, healthcare"></label>
-              <label class="field-card"><span>Customer</span><select id="customerType"><option>B2B</option><option>B2C</option><option>B2B2C</option><option>Marketplace</option></select></label>
+              <label class="field-card"><span>Customer <em id="customerTypeHint" class="field-hint"></em></span><select id="customerType"><option>B2B</option><option>B2C</option><option>B2B2C</option><option>Marketplace</option></select></label>
               <label class="field-card"><span>Model</span><select id="businessModel"><option>Subscription</option><option>Marketplace</option><option>Usage-based</option><option>Services + software</option><option>Advertising</option></select></label>
               <label class="field-card"><span>AI dependency</span><select id="aiDependency"><option>Medium</option><option>Low</option><option>High</option><option>Core product is AI</option></select></label>
               <label class="field-card"><span>Product type</span><select id="productType"><option>Software</option><option>Hardware</option><option>Hardware + software</option><option>Services</option></select></label>
@@ -168,80 +207,89 @@
 
         <section class="launch-panel">
           <div>
-            <div class="launch-kicker">Ready when the thesis is clear</div>
+            <div class="launch-kicker">Step 3 · Launch</div>
             <h2>Start the decision sim</h2>
-            <p>The next screen opens with your first operating month, a decision set, and founder coaching notes.</p>
+            <p>Opens month 1 with decisions and founder coaching notes.</p>
           </div>
-          <button id="simBtn" class="sim-btn">Start Simulation</button>
-          <div id="simStatus" class="status-bar"></div>
+          <button id="simBtn" class="sim-btn">Start Simulation →</button>
+          <div id="simStatus" class="status-bar is-empty" hidden></div>
         </section>
       </div>
     </section>
 
-    <section id="simResults" style="display:none;">
+    <section id="simResults" class="sim-dashboard" style="display:none;">
 
-      <!-- Summary banner -->
-      <div id="simSummaryBanner" class="card span-3" style="margin-bottom: 16px; border-color: rgba(79,142,255,0.3); background: linear-gradient(145deg, rgba(79,142,255,0.08), var(--bg-card));">
-        <div class="card-label primary-label">SIMULATION SUMMARY</div>
-        <p id="simSummaryText" class="card-text" style="font-size: 1.05rem;"></p>
-        <p id="simPatternMatch" class="card-text" style="font-size: 0.88rem; color: var(--accent); margin-top: 10px; font-style: italic; display: none;"></p>
+      <div id="simHud" class="sim-hud"></div>
+
+      <div class="dash-main">
+        <div class="dash-panel dash-stage">
+          <div class="dash-panel-head">
+            <span>Startup world</span>
+            <small>Hover a building to inspect it, click to edit its budget</small>
+          </div>
+          <div class="world-wrap"><canvas id="simWorld" aria-label="Isometric view of your startup campus"></canvas></div>
+          <p id="simSummaryText" class="dash-summary"></p>
+          <div class="dash-stat-row" id="simMetricsGrid"></div>
+        </div>
+        <aside class="dash-side">
+          <div id="simVitals" class="dash-panel"></div>
+          <div id="simBudgetMix" class="dash-panel"></div>
+        </aside>
       </div>
 
-      <!-- Top metrics -->
-      <div class="sim-grid" id="simMetricsGrid" style="margin-bottom: 24px;"></div>
-
-      <!-- Live Dashboard (visible stats) -->
       <div id="simVisibleStats" style="display:none;"></div>
 
-      <div id="coachPanel" style="margin-bottom: 32px;"></div>
+      <div id="coachPanel" class="dash-block"></div>
 
-      <div id="worldPanel" style="display:none; margin-bottom: 32px;"></div>
+      <div class="dash-block">
+        <div class="dash-section-title">Current month</div>
+        <div id="simTimeline" class="timeline"></div>
+      </div>
 
-      <!-- Startup timeline -->
-      <div class="section-eyebrow" style="margin-top: 32px; margin-bottom: 18px;">// CURRENT MONTH</div>
-      <div id="simTimeline" class="timeline"></div>
+      <div id="simChoices" class="dash-block" style="display:none;"></div>
 
-      <!-- Decision Choices (interactive) -->
-      <div id="simChoices" style="display:none; margin-top: 32px;"></div>
-
-      <!-- Founder Lesson -->
-      <div id="simLesson" style="display:none; margin-top: 32px;"></div>
-
-      <!-- Journey History -->
-      <div id="simHistory" style="display:none; margin-top: 32px;"></div>
-
-      <!-- Charts -->
-      <div class="section-eyebrow" style="margin-top: 48px; margin-bottom: 24px;">// SIMULATION TELEMETRY</div>
-      <div class="sim-grid">
-        <div class="sim-card">
-          <div class="sim-card-title">USER GROWTH</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="usersChart"></canvas>
-          </div>
-        </div>
-        <div class="sim-card">
-          <div class="sim-card-title">REVENUE GROWTH</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="revenueChart"></canvas>
-          </div>
-        </div>
-        <div class="sim-card">
-          <div class="sim-card-title">DILUTION</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="equityChart"></canvas>
-          </div>
-        </div>
-        <div class="sim-card">
-          <div class="sim-card-title">RUNWAY</div>
-          <div style="position:relative; height:260px;">
-            <canvas id="runwayChart"></canvas>
-          </div>
-        </div>
-        <article class="sim-card">
-          <div class="sim-card-title">ENGINE STACK</div>
-          <div id="founderLog"></div>
+      <div class="dash-block office-block">
+        <div class="dash-section-title">Office floor</div>
+        <p class="office-lead">Investors, news, product, stress, and culture talk to each other through the day.</p>
+        <div id="worldPanel" class="office-world" style="display:none;"></div>
+        <article class="dash-panel office-feed-panel">
+          <div class="dash-panel-head"><span>Live interactions</span><small id="officeFeedMeta">Engines idle</small></div>
+          <div id="founderLog" class="office-feed"></div>
         </article>
       </div>
+
+      <div id="simLesson" class="dash-block" style="display:none;"></div>
+
+      <div id="simHistory" class="dash-block" style="display:none;"></div>
+
+      <div class="dash-block">
+        <div class="dash-section-title">Telemetry</div>
+        <div class="chart-legend">
+          <span><i class="marker-dot is-funding"></i>Funding</span>
+          <span><i class="marker-dot is-crisis"></i>Crisis</span>
+          <span><i class="marker-dot is-growth"></i>Growth spike</span>
+          <span><i class="marker-dot is-milestone"></i>Milestone</span>
+        </div>
+        <div class="dash-charts">
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Users</span></div>
+            <div class="chart-box"><canvas id="usersChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Revenue / mo</span></div>
+            <div class="chart-box"><canvas id="revenueChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Runway</span></div>
+            <div class="chart-box"><canvas id="runwayChart"></canvas></div>
+          </div>
+          <div class="dash-panel chart-panel">
+            <div class="dash-panel-head"><span>Equity kept</span></div>
+            <div class="chart-box"><canvas id="equityChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+
     </section>
 
     <section class="cta-section" id="simCta">
@@ -253,7 +301,7 @@
           <p class="cta-desc">Get full business intelligence on any existing product or brand.</p>
           <div class="cta-arrow">-&gt;</div>
         </a>
-        <a href="learning.html" class="cta-card">
+        <a href="Learning.html" class="cta-card">
           <div class="cta-icon">+</div>
           <div class="cta-label">LEARNING PLATFORM</div>
           <div class="cta-title">Learn Like Duolingo</div>
@@ -269,13 +317,17 @@
       <div class="logo-sm">SANDBOX<span class="logo-dot">.</span></div>
       <div class="footer-nav">
         <a href="index.html">Analyze</a>
-        <a href="simulation.html">Simulate</a>
-        <a href="learning.html">Learn</a>
+        <a href="Simulation.html">Simulate</a>
+        <a href="Learning.html">Learn</a>
       </div>
       
     </div>
   </footer>
 
-  <script src="simulation.js"></script>
+  <div id="monthReveal" class="month-reveal" role="dialog" aria-modal="true" aria-labelledby="monthRevealTitle" hidden></div>
+
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="simWorld.js"></script>
+  <script src="Simulation.js"></script>
 </body>
 </html>

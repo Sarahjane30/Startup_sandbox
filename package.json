@@ -4,8 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "powershell -NoProfile -Command \"$env:PORT=3000; node server.mjs\"",
-    "dev": "powershell -NoProfile -Command \"$env:PORT=3000; node --watch server.mjs\""
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "scrape:startups": "node scripts/scrape-daily-startups.mjs",
+    "test:ideas": "python ai_model/data_sets/training/eval_idea_fixtures.py",
+    "test:ideas:py": "py ai_model/data_sets/training/eval_idea_fixtures.py"
   },
   "dependencies": {
     "@google/genai": "^1.51.0",

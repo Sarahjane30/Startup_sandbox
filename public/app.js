@@ -7,13 +7,22 @@
 // ─── DOM helpers ───────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
 
+const IDEA_HISTORY_KEY = "startupSandbox.ideaHistory.v1";
+
 const ui = {
   companyInput: $("companyInput"),
   runBtn: $("runBtn"),
   ideaInput: $("ideaInput"),
   ideaSector: $("ideaSector"),
+  founderStage: $("founderStage"),
+  founderBudget: $("founderBudget"),
+  founderSkills: $("founderSkills"),
   ideaBtn: $("ideaBtn"),
+  ideaImproveBtn: $("ideaImproveBtn"),
   ideaStatus: $("ideaStatus"),
+  ideaHistory: $("ideaHistory"),
+  ideaBeforeAfter: $("ideaBeforeAfter"),
+  ideaExplainability: $("ideaExplainability"),
   status: $("status"),
   businessModel: $("businessModel"),
   marketing: $("marketing"),
@@ -196,7 +205,7 @@ function renderProductHunt(data) {
 async function loadProductHunt() {
   if (!ui.phGrid) return;
   if (ui.phRefreshBtn) ui.phRefreshBtn.disabled = true;
-  if (ui.phStatus) ui.phStatus.textContent = "Scraping Product Hunt and Google launch signals...";
+  if (ui.phStatus) ui.phStatus.textContent = "Scraping launches and logging new startups into the live CSV dataset...";
   ui.phGrid.innerHTML = `<article class="launch-card launch-skeleton"></article><article class="launch-card launch-skeleton"></article><article class="launch-card launch-skeleton"></article>`;
 
   try {
@@ -265,41 +274,157 @@ function render(data, company) {
 }
 
 // ─── Idea Analysis ──────────────────────────────────────────────
-async function analyzeIdea(idea, sectorGroup = "") {
-  if (false) {
-  const prompt = `
-You are a Y Combinator partner, serial entrepreneur, and ruthless startup evaluator.
-Analyze this startup idea: "${idea}"
+function collectFounderFields() {
+  const budgetRaw = ui.founderBudget?.value?.trim();
+  const budget = budgetRaw === "" || budgetRaw == null ? undefined : Number(budgetRaw);
+  return {
+    founder_stage: ui.founderStage?.value || "idea",
+    founder_budget_usd: Number.isFinite(budget) ? budget : undefined,
+    founder_skills: ui.founderSkills?.value?.trim() || "",
+  };
+}
 
-Return ONLY valid JSON (no markdown, no explanation) matching this exact schema:
-{
-  "analysis": {
-    "viabilityScore": <number 0-100>,
-    "decision": "KILL" | "PIVOT" | "DOUBLE DOWN",
-    "decisionReason": "string (1-2 sentences explaining your verdict)",
-    "mutations": ["string", "string", "string"],
-    "crazyPivot": "string (one wild, unexpected pivot idea)",
-    "copycatRisk": "string (2-3 sentences on how easily this can be copied and what moat exists)",
-    "liveExperiments": ["string", "string", "string"],
-    "mistakePredictor": "string (2-3 sentences on the most likely mistakes this founder will make)",
-    "hiddenOpportunity": "string (1 sentence — the non-obvious gold mine in this idea)",
-    "marketPotential": <number 0-100>,
-    "executionFeasibility": <number 0-100>,
-    "defensibility": <number 0-100>,
-    "capitalEfficiency": <number 0-100>
+function loadIdeaHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(IDEA_HISTORY_KEY) || "[]");
+  } catch {
+    return [];
   }
 }
-`;
-  return await callGemini(prompt);
+
+function saveIdeaHistoryEntry(entry) {
+  const history = loadIdeaHistory().filter((item) => item.idea !== entry.idea);
+  history.unshift(entry);
+  const next = history.slice(0, 12);
+  try {
+    localStorage.setItem(IDEA_HISTORY_KEY, JSON.stringify(next));
+  } catch {}
+  renderIdeaHistory();
+}
+
+function renderIdeaHistory() {
+  const el = ui.ideaHistory;
+  if (!el) return;
+  const history = loadIdeaHistory();
+  if (!history.length) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
   }
+  el.hidden = false;
+  el.innerHTML = `
+    <div class="idea-history-head">Recent validations</div>
+    <div class="idea-history-list">
+      ${history.map((item, index) => `
+        <button type="button" class="idea-history-item" data-history-index="${index}">
+          <strong>${escapeHtml(item.score ?? "--")}/100</strong>
+          <span>${escapeHtml((item.idea || "").slice(0, 72))}${(item.idea || "").length > 72 ? "…" : ""}</span>
+        </button>
+      `).join("")}
+    </div>`;
+  el.querySelectorAll("[data-history-index]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = history[Number(btn.dataset.historyIndex)];
+      if (!item) return;
+      if (ui.ideaInput) ui.ideaInput.value = item.idea || "";
+      if (ui.ideaSector && item.sectorGroup != null) ui.ideaSector.value = item.sectorGroup;
+      if (ui.founderStage && item.founderStage) ui.founderStage.value = item.founderStage;
+      if (ui.founderBudget && item.founderBudget != null) ui.founderBudget.value = item.founderBudget;
+      if (ui.founderSkills && item.founderSkills != null) ui.founderSkills.value = item.founderSkills;
+      runIdea();
+    });
+  });
+}
+
+async function analyzeIdea(idea, sectorGroup = "") {
+  const founder = collectFounderFields();
   const res = await apiFetch("/api/analyze-idea", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idea, sector_group: sectorGroup })
+    body: JSON.stringify({ idea, sector_group: sectorGroup, ...founder })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `Idea analysis failed: ${res.status}`);
   return data;
+}
+
+async function improveIdea(idea, sectorGroup = "") {
+  const founder = collectFounderFields();
+  const res = await apiFetch("/api/improve-idea", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ idea, sector_group: sectorGroup, ...founder })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Idea improve failed: ${res.status}`);
+  return data;
+}
+
+function renderBeforeAfter(payload) {
+  const el = ui.ideaBeforeAfter;
+  if (!el) return;
+  const story = payload?.beforeAfter;
+  if (!story) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  el.hidden = false;
+  const improved = payload.improved || [];
+  el.innerHTML = `
+    <article class="card idea-before-after-card">
+      <div class="card-label primary-label">BEFORE → AFTER SCORE STORY</div>
+      <div class="before-after-scores">
+        <div><span>Before</span><strong>${escapeHtml(story.beforeScore)}</strong><em>${escapeHtml(story.beforeDecision || "")}</em></div>
+        <div class="before-after-arrow">→</div>
+        <div><span>After</span><strong>${escapeHtml(story.afterScore)}</strong><em>${escapeHtml(story.afterDecision || "")}</em></div>
+        <div class="before-after-delta">${Number(story.delta) >= 0 ? "+" : ""}${escapeHtml(story.delta)}</div>
+      </div>
+      <p>${escapeHtml(story.story || "")}</p>
+      <p class="before-after-idea"><strong>Best rewrite:</strong> ${escapeHtml(story.afterIdea || "")}</p>
+      <div class="idea-action-list">${improved.slice(0, 3).map((item, index) => `
+        <div class="idea-action-item">
+          <div class="idea-action-index">${String(index + 1).padStart(2, "0")}</div>
+          <p><strong>${escapeHtml(item.score)}/100</strong> — ${escapeHtml(item.idea)}</p>
+          <button type="button" class="idea-use-variant" data-variant-index="${index}">Use this rewrite</button>
+        </div>
+      `).join("")}</div>
+    </article>`;
+  el.querySelectorAll("[data-variant-index]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = improved[Number(btn.dataset.variantIndex)];
+      if (!item?.idea || !ui.ideaInput) return;
+      ui.ideaInput.value = item.idea;
+      if (item.analysis) {
+        renderIdea({
+          idea: item.idea,
+          analysis: item.analysis,
+          generatedAt: new Date().toISOString(),
+        });
+      }
+    });
+  });
+}
+
+function renderExplainability(a) {
+  const el = ui.ideaExplainability;
+  if (!el) return;
+  const rows = a?.ml?.featureContributions || [];
+  if (!rows.length) {
+    el.textContent = "Feature contributions unavailable for this run.";
+    return;
+  }
+  const maxAbs = Math.max(...rows.map((row) => Number(row.absContribution || Math.abs(row.contribution) || 0)), 0.001);
+  el.innerHTML = `<div class="explain-list">${rows.map((row) => {
+    const value = Number(row.contribution || 0);
+    const width = Math.round((Math.abs(value) / maxAbs) * 100);
+    const tone = value >= 0 ? "is-plus" : "is-minus";
+    return `<div class="explain-row ${tone}">
+      <strong>${escapeHtml(row.feature)}</strong>
+      <div class="explain-bar"><span style="width:${width}%"></span></div>
+      <em>${value >= 0 ? "+" : ""}${value.toFixed(3)}</em>
+    </div>`;
+  }).join("")}</div>`;
 }
 
 // ─── Render idea results ─────────────────────────────────────────
@@ -387,6 +512,19 @@ function renderIdea(data) {
     ui.ideaDesc.textContent = [a.decisionReason, verification ? `Gemini check: ${verification}` : ""]
       .filter(Boolean)
       .join(" ");
+  }
+  renderExplainability(a);
+  if (!data.skipHistory) {
+    saveIdeaHistoryEntry({
+      idea: data.idea || ui.ideaInput?.value || "",
+      score: a.viabilityScore,
+      decision: a.decision,
+      sectorGroup: ui.ideaSector?.value || "",
+      founderStage: ui.founderStage?.value || "idea",
+      founderBudget: ui.founderBudget?.value || "",
+      founderSkills: ui.founderSkills?.value || "",
+      at: new Date().toISOString(),
+    });
   }
 
   if (ui.ideaMutations) {
@@ -483,6 +621,8 @@ function renderIdea(data) {
         : "Idea Evaluation";
     ui.meta.innerHTML = `<strong>${engine}</strong> — Score: <strong>${a.viabilityScore ?? "--"}/100</strong>`;
   }
+
+  window.IdeaReport?.render(data);
 }
 
 // ─── Run company analysis ───────────────────────────────────────
@@ -533,8 +673,16 @@ async function runIdea() {
     return setStatus("Idea is too short. Add at least 10 characters.");
   }
 
-  setStatus("Evaluating with the startup model...");
-  setIdeaStatus("Evaluating with the startup model...");
+  const started = Date.now();
+  const showProgress = () => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    const hint = seconds >= 8 ? " (first run loads the ML model, later runs are faster)" : "";
+    const msg = `Evaluating with the startup model... ${seconds}s${hint}`;
+    setStatus(msg);
+    setIdeaStatus(msg);
+  };
+  showProgress();
+  const progressTimer = setInterval(showProgress, 1000);
   if (ui.ideaBtn) {
     ui.ideaBtn.disabled = true;
     ui.ideaBtn.textContent = "ANALYZING...";
@@ -542,6 +690,7 @@ async function runIdea() {
 
   try {
     const data = await analyzeIdea(idea, sectorGroup);
+    clearInterval(progressTimer);
     renderIdea(data);
       triggerStaggerAnimations('ideaResults');
     const score = data.analysis?.viabilityScore ?? "--";
@@ -554,40 +703,7 @@ async function runIdea() {
     setIdeaStatus(`Error: ${message}`, "error");
     console.error(err);
   } finally {
-    if (ui.ideaBtn) {
-      ui.ideaBtn.disabled = false;
-      ui.ideaBtn.textContent = "VALIDATE IDEA ->";
-    }
-  }
-}
-
-ui.runBtn?.addEventListener("click", run);
-ui.companyInput?.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
-ui.phRefreshBtn?.addEventListener("click", loadProductHunt);
-ui.ideaBtn?.addEventListener("click", runIdea);
-ui.ideaInput?.addEventListener("keydown", e => {
-  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") runIdea();
-});
-
-async function legacyIdeaHandler() {
-  const idea = ui.ideaInput?.value.trim();
-  const sectorGroup = ui.ideaSector?.value || "";
-  if (!idea) return setStatus("Paste your startup idea first.");
-  setStatus("⏳ Evaluating with the startup model, then asking Gemini to review the model output...");
-  if (ui.ideaBtn) {
-    ui.ideaBtn.disabled = true;
-    ui.ideaBtn.textContent = "ANALYZING...";
-  }
-  try {
-    const data = await analyzeIdea(idea, sectorGroup);
-    renderIdea(data);
-      triggerStaggerAnimations('ideaResults');
-    setStatus(`✓ Idea scored ${data.analysis?.viabilityScore ?? "--"}/100`);
-    $("ideaResults")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  } catch (err) {
-    setStatus(`Error: ${err.message}`);
-    console.error(err);
-  } finally {
+    clearInterval(progressTimer);
     if (ui.ideaBtn) {
       ui.ideaBtn.disabled = false;
       ui.ideaBtn.textContent = "VALIDATE IDEA →";
@@ -595,7 +711,93 @@ async function legacyIdeaHandler() {
   }
 }
 
+async function runImproveIdea() {
+  const idea = ui.ideaInput?.value.trim();
+  const sectorGroup = ui.ideaSector?.value || "";
+  if (!idea) {
+    setIdeaStatus("Paste your startup idea first.", "error");
+    return setStatus("Paste your startup idea first.");
+  }
+  if (idea.length < 10) {
+    setIdeaStatus("Add a little more detail before improving.", "error");
+    return setStatus("Idea is too short. Add at least 10 characters.");
+  }
+
+  const started = Date.now();
+  const showProgress = () => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    const msg = `Improving and re-scoring variants... ${seconds}s`;
+    setStatus(msg);
+    setIdeaStatus(msg);
+  };
+  showProgress();
+  const progressTimer = setInterval(showProgress, 1000);
+  if (ui.ideaImproveBtn) {
+    ui.ideaImproveBtn.disabled = true;
+    ui.ideaImproveBtn.textContent = "IMPROVING...";
+  }
+  if (ui.ideaBtn) ui.ideaBtn.disabled = true;
+
+  try {
+    const payload = await improveIdea(idea, sectorGroup);
+    clearInterval(progressTimer);
+    const best = payload.best;
+    if (best?.analysis) {
+      renderIdea({
+        idea: best.idea,
+        analysis: best.analysis,
+        generatedAt: payload.generatedAt || new Date().toISOString(),
+      });
+      if (ui.ideaInput) ui.ideaInput.value = best.idea;
+    } else if (payload.original?.analysis) {
+      renderIdea({
+        idea: payload.original.idea,
+        analysis: payload.original.analysis,
+        generatedAt: payload.generatedAt || new Date().toISOString(),
+      });
+    }
+    renderBeforeAfter(payload);
+    triggerStaggerAnimations("ideaResults");
+    const delta = payload.beforeAfter?.delta;
+    const msg = `Before ${payload.beforeAfter?.beforeScore ?? "--"} → after ${payload.beforeAfter?.afterScore ?? "--"}${delta != null ? ` (${delta >= 0 ? "+" : ""}${delta})` : ""}`;
+    setStatus(msg);
+    setIdeaStatus(msg, "success");
+    $("ideaResults")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    clearInterval(progressTimer);
+    const message = err?.message || "Idea improve failed.";
+    setStatus(`Error: ${message}`);
+    setIdeaStatus(`Error: ${message}`, "error");
+    console.error(err);
+  } finally {
+    clearInterval(progressTimer);
+    if (ui.ideaImproveBtn) {
+      ui.ideaImproveBtn.disabled = false;
+      ui.ideaImproveBtn.textContent = "IMPROVE & RESCORE";
+    }
+    if (ui.ideaBtn) ui.ideaBtn.disabled = false;
+  }
+}
+
+ui.runBtn?.addEventListener("click", run);
+ui.companyInput?.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+ui.phRefreshBtn?.addEventListener("click", loadProductHunt);
+ui.ideaBtn?.addEventListener("click", runIdea);
+ui.ideaImproveBtn?.addEventListener("click", runImproveIdea);
+ui.ideaInput?.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") runIdea();
+});
+
+$("navToggle")?.addEventListener("click", () => {
+  const links = $("navLinks");
+  const toggle = $("navToggle");
+  if (!links || !toggle) return;
+  const open = links.classList.toggle("is-open");
+  toggle.setAttribute("aria-expanded", String(open));
+});
+
 loadProductHunt();
+renderIdeaHistory();
 
 // Cursor tracking
 document.addEventListener('mousemove', (e) => {

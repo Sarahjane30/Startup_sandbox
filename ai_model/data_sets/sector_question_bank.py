@@ -63,6 +63,24 @@ SECTOR_PROFILES = {
         "trust": "veterinary trust",
         "companies": ["Chewy", "Rover", "Trupanion", "PetDesk", "Dutch"],
     },
+    "Food Services": {
+        "buyer": "busy repeat customer",
+        "competitor": "delivery super-app",
+        "regulator": "food safety inspector",
+        "angel": "former DoorDash operator",
+        "investor": "consumer food-tech fund",
+        "trust": "food safety and freshness",
+        "companies": ["DoorDash", "HelloFresh", "Instacart", "Toast", "Sweetgreen"],
+    },
+    "Manufacturing": {
+        "buyer": "plant operations manager",
+        "competitor": "industrial automation incumbent",
+        "regulator": "workplace safety inspector",
+        "angel": "former Tesla manufacturing lead",
+        "investor": "industrial tech fund",
+        "trust": "production uptime",
+        "companies": ["Siemens", "Rockwell Automation", "Samsara", "Flexport", "Hadrian"],
+    },
     "SaaS": {
         "buyer": "operations manager",
         "competitor": "vertical SaaS incumbent",
@@ -73,6 +91,14 @@ SECTOR_PROFILES = {
         "companies": ["Salesforce", "HubSpot", "Monday.com", "Notion", "Linear"],
     },
 }
+
+
+SECTOR_ALIASES = {"Education": "EdTech"}
+
+
+def canonical_sector(sector):
+    name = SECTOR_ALIASES.get(sector, sector)
+    return name if name in SECTOR_PROFILES else "SaaS"
 
 
 THEMES = [
@@ -166,7 +192,7 @@ def _options(theme, profile):
 
 
 def build_sector_questions(sector):
-    profile = SECTOR_PROFILES.get(sector) or SECTOR_PROFILES["SaaS"]
+    profile = SECTOR_PROFILES[canonical_sector(sector)]
     questions = []
     for theme, context_template, title in THEMES:
         for variant in range(1, 5):
@@ -220,7 +246,7 @@ def resolve_question(question, answer_id):
 
 def final_report(agent, history, startup, deck):
     sector = agent.sector
-    profile = SECTOR_PROFILES.get(sector) or SECTOR_PROFILES["SaaS"]
+    profile = SECTOR_PROFILES[canonical_sector(sector)]
     skills = []
     if agent.investor_confidence < 45:
         skills.append("Fundraising narrative and investor objection handling")
@@ -234,9 +260,15 @@ def final_report(agent, history, startup, deck):
         skills.append("Founder operating cadence and delegation")
     if not skills:
         skills.append("Scaling repeatable go-to-market without losing quality")
+    failed = not getattr(agent, "is_alive", True)
+    summary = (
+        f"The company shut down around month {agent.current_month}. Use the autopsy below to see which system failed first — cash, burnout, or team."
+        if failed
+        else f"You completed {agent.current_month} months in a {sector} simulation. The report maps your operating habits to skill gaps and next analyses."
+    )
     return {
         "title": f"{sector} Founder Clarity Report",
-        "summary": f"You completed {agent.current_month} months in a {sector} simulation. The report maps your operating habits to skill gaps and next analyses.",
+        "summary": summary,
         "scores": {
             "clarity": round((agent.retention + agent.product_quality + max(0, 100 - agent.regulatory_risk)) / 3),
             "fundraisingReadiness": round(agent.investor_confidence),
@@ -249,6 +281,7 @@ def final_report(agent, history, startup, deck):
             "Fundraising readiness",
             "Moats and competitive positioning",
             "Startup finance and runway control",
+            "Founder energy and delegation",
         ],
         "companiesToAnalyze": profile["companies"],
         "questionCoverage": len(deck or []),
