@@ -45,6 +45,14 @@ Live sources (Wikipedia, Wikidata, Yahoo Finance, Product Hunt) are optional. If
 - `GEMINI_TIMEOUT_MS` (default `15000`): how long idea analysis waits for the optional Gemini review before using the local feedback
 - `requirements-training.txt` holds extra libraries needed only to retrain models (ctgan, sentence-transformers, matplotlib)
 
+### Simulation ML model
+
+Monthly operating-budget outcomes are predicted by a local **MultiOutput RandomForest** (`ai_model/data_sets/sim_ml_engine.py`), blended with a small rule teacher for stability. A GradientBoosting survival prior (fit on historical training rows) softens the ProbabilityEngine survival score. Retrain with:
+
+```powershell
+python ai_model/data_sets/sim_ml_engine.py
+```
+
 ## Notes
 
 - Use `http://localhost:3000`, not `file:///.../index.html`.

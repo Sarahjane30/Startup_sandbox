@@ -1693,8 +1693,13 @@ function renderFounderLog(data) {
   const hidden = data.hidden || {};
   const startup = data.startup || {};
   const sector = data.modelState?.sector || startup.industry || "Startup";
+  const ml = data.ml || {};
+  const mlLabel = ml.modelType
+    ? `${ml.modelType}${ml.trainedRows ? ` · ${ml.trainedRows} rows` : ""}`
+    : (data.engine || "python-sim-ml-random-forest");
   const rows = [
-    ["Startup Agent", data.engine || "python-startup-agent-simulation-model", "Core world model"],
+    ["Sim ML Model", mlLabel, "Decision outcome model"],
+    ["Startup Agent", data.engine || "python-sim-ml-random-forest", "Core world model"],
     ["Event Generator", data.modelScenario?.title || data.round?.title || "Strategic Focus", "Monthly scenario"],
     ["Investor Engine", `${visible.investorInterest ?? hidden.investorConfidence ?? "--"}/100`, "Fundraising signal"],
     ["Stress Engine", `${visible.founderStress ?? hidden.founderBurnout ?? "--"}/100`, "Founder load"],
@@ -1847,8 +1852,11 @@ async function runSimulation() {
 
     renderSim(data);
 
+    const mlHint = data.ml?.modelType
+      ? ` ML decision model online (${data.ml.trainedRows || "?"} rows).`
+      : "";
     setStatus(
-      "Simulation started — make your first decision."
+      `Simulation started — make your first decision.${mlHint}`
     );
 
     $("simResults").scrollIntoView({

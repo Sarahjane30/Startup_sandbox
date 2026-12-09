@@ -16,6 +16,7 @@ from news_engine import NewsEngine
 from pet_engine import PetEngine
 from sector_questions import SECTOR_DECISION_BANK
 from sector_question_bank import build_question_deck, canonical_sector, question_for_month, resolve_question, final_report
+from sim_ml_engine import model_info, predict_decision_effects, predict_survival_probability, train_simulation_model
 
 
 OPERATING_CATEGORIES = [
@@ -293,43 +294,58 @@ def ratio(amount, total):
 
 
 def allocation_effects(agent, allocation):
+    """ML-primary decision outcomes with a small rule teacher blend for stability."""
+    state = dict(agent.__dict__)
+    try:
+        effects = predict_decision_effects(state, allocation, blend_with_teacher=0.28)
+        effects["_ml"] = True
+    except Exception as err:
+        # Transparent fallback if model artifacts are unavailable.
+        total = sum(allocation.values())
+        spend = max(total, 1)
+        founder_share = ratio(allocation["founder_salary"], spend)
+        rnd_share = ratio(allocation["rnd"], spend)
+        marketing_share = ratio(allocation["marketing"], spend)
+        effects = {}
+        effects["product_quality"] = rnd_share * 18 - 3
+        effects["tech_debt"] = -rnd_share * 10 + (5 if allocation["rnd"] < spend * 0.12 else 0)
+        effects["customer_count"] = int(marketing_share * max(4, agent.customer_count * 0.35 + 12))
+        effects["competition_pressure"] = marketing_share * 4
+        effects["regulatory_risk"] = -ratio(allocation["compliance"], spend) * 16 + (6 if allocation["compliance"] < spend * 0.08 else 0)
+        effects["investor_confidence"] = ratio(allocation["compliance"], spend) * 8 + marketing_share * 3
+        effects["retention"] = ratio(allocation["clinical_ops"], spend) * 12 + ratio(allocation["cloud"], spend) * 4
+        effects["revenue"] = allocation["marketing"] * 0.35 + allocation["clinical_ops"] * 0.45
+        effects["morale"] = ratio(allocation["hiring"], spend) * 8 + founder_share * 4 - (3 if total > agent.burn_rate * 1.4 else 0)
+        effects["founder_stress"] = -founder_share * 10 + (6 if allocation["founder_salary"] < spend * 0.05 else 0)
+        effects["_ml"] = False
+        effects["_mlError"] = str(err)
     total = sum(allocation.values())
     spend = max(total, 1)
     founder_share = ratio(allocation["founder_salary"], spend)
-    rnd_share = ratio(allocation["rnd"], spend)
-    marketing_share = ratio(allocation["marketing"], spend)
-    build_share = rnd_share + marketing_share + ratio(allocation["clinical_ops"], spend) + ratio(allocation["cloud"], spend)
-    effects = {}
-    effects["product_quality"] = rnd_share * 18 - 3
-    effects["tech_debt"] = -rnd_share * 10 + (5 if allocation["rnd"] < spend * 0.12 else 0)
-    effects["customer_count"] = int(marketing_share * max(4, agent.customer_count * 0.35 + 12))
-    effects["competition_pressure"] = marketing_share * 4
-    effects["regulatory_risk"] = -ratio(allocation["compliance"], spend) * 16 + (6 if allocation["compliance"] < spend * 0.08 else 0)
-    effects["investor_confidence"] = ratio(allocation["compliance"], spend) * 8 + marketing_share * 3
-    effects["retention"] = ratio(allocation["clinical_ops"], spend) * 12 + ratio(allocation["cloud"], spend) * 4
-    effects["revenue"] = allocation["marketing"] * 0.35 + allocation["clinical_ops"] * 0.45
-    effects["morale"] = ratio(allocation["hiring"], spend) * 8 + founder_share * 4 - (3 if total > agent.burn_rate * 1.4 else 0)
-    effects["founder_stress"] = -founder_share * 10 + (6 if allocation["founder_salary"] < spend * 0.05 else 0)
-    if allocation["cloud"] < spend * 0.08:
-        effects["product_quality"] -= 5
-        effects["retention"] -= 4
     if founder_share > 0.35:
         excess = founder_share - 0.35
-        effects["product_quality"] -= 10 + excess * 28
-        effects["tech_debt"] += 8 + excess * 25
-        effects["customer_count"] -= int(max(2, agent.customer_count * (0.08 + excess * 0.18)))
-        effects["retention"] -= 5 + excess * 16
-        effects["investor_confidence"] -= 10 + excess * 26
-        effects["morale"] -= 7 + excess * 18
-        effects["reputation"] = effects.get("reputation", 0) - (3 + excess * 10)
-        effects["founder_stress"] += 4 + excess * 8
-        effects["revenue"] -= min(agent.revenue * (0.15 + excess), total * excess * 0.35)
+        effects["product_quality"] = effects.get("product_quality", 0) - (10 + excess * 28) * 0.35
+        effects["tech_debt"] = effects.get("tech_debt", 0) + (8 + excess * 25) * 0.35
+        effects["customer_count"] = int(effects.get("customer_count", 0) - max(2, agent.customer_count * (0.08 + excess * 0.18)) * 0.35)
+        effects["retention"] = effects.get("retention", 0) - (5 + excess * 16) * 0.35
+        effects["investor_confidence"] = effects.get("investor_confidence", 0) - (10 + excess * 26) * 0.35
+        effects["morale"] = effects.get("morale", 0) - (7 + excess * 18) * 0.35
+        effects["reputation"] = effects.get("reputation", 0) - (3 + excess * 10) * 0.35
+        effects["founder_stress"] = effects.get("founder_stress", 0) + (4 + excess * 8) * 0.35
+        effects["revenue"] = effects.get("revenue", 0) - min(agent.revenue * (0.15 + excess), total * excess * 0.35) * 0.35
+    build_share = ratio(
+        allocation.get("rnd", 0)
+        + allocation.get("marketing", 0)
+        + allocation.get("clinical_ops", 0)
+        + allocation.get("cloud", 0),
+        spend,
+    )
     if build_share < 0.35:
         gap = 0.35 - build_share
-        effects["product_quality"] -= gap * 18
-        effects["tech_debt"] += gap * 20
-        effects["investor_confidence"] -= gap * 16
-        effects["retention"] -= gap * 12
+        effects["product_quality"] = effects.get("product_quality", 0) - gap * 18 * 0.35
+        effects["tech_debt"] = effects.get("tech_debt", 0) + gap * 20 * 0.35
+        effects["investor_confidence"] = effects.get("investor_confidence", 0) - gap * 16 * 0.35
+        effects["retention"] = effects.get("retention", 0) - gap * 12 * 0.35
     agent.burn_rate = max(500, total)
     return effects
 
@@ -764,7 +780,19 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
     actors = actors_for_state(agent, previous_world)
     risk = engine.prob.compute_risk_score(agent.__dict__)
     survival = engine.prob.survival_probability(agent.__dict__)
+    ml_survival = None
+    try:
+        ml_survival = predict_survival_probability(agent.__dict__)
+    except Exception:
+        ml_survival = None
+    if ml_survival is not None:
+        # Blend ProbabilityEngine survival with historical ML prior.
+        survival = round(0.65 * float(survival) + 0.35 * float(ml_survival), 4)
     visible = visible_from_agent(agent, risk, survival)
+    try:
+        ml_meta = model_info()
+    except Exception as err:
+        ml_meta = {"error": str(err)}
     round_data = scenario_to_round(scenario or {}, agent)
     ended = status != "alive"
     if status == "completed":
@@ -823,7 +851,14 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         "news": world["news"],
         "pet": world["pet"],
         "maxMonths": simulation_month_limit(startup),
-        "engine": "python-startup-agent-simulation-model",
+        "engine": "python-sim-ml-random-forest",
+        "ml": {
+            **ml_meta,
+            "decisionModel": "MultiOutput RandomForestRegressor",
+            "survivalPrior": "GradientBoostingClassifier" if ml_survival is not None else None,
+            "decisionBlendTeacher": 0.28,
+            "survivalBlendMl": 0.35 if ml_survival is not None else 0.0,
+        },
         "status": status,
         "finalReport": final_report(agent, history or [], startup, question_deck) if ended else None,
     }
