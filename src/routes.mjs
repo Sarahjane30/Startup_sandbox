@@ -4,6 +4,7 @@ import { analyzeIdeaText } from "./ideaAnalysis.mjs";
 import { improveAndRescoreIdea } from "./ideaImprove.mjs";
 import { generateLessonContent } from "./lessonContent.mjs";
 import { getProductHuntLaunches } from "./productHunt.mjs";
+import { appendLaunchesToCsv, readDailyScrapeStats, runDailyStartupScrape } from "./startupScrapeLog.mjs";
 import { runLearningEngine } from "./pythonEngines.mjs";
 import { advanceSimulation, simulateStartup } from "./simulation.mjs";
 import { serveStatic } from "./staticServer.mjs";
@@ -36,7 +37,21 @@ export function createAppServer() {
 
     if (req.method === "GET" && url.pathname === "/api/product-hunt") {
       const payload = await getProductHuntLaunches();
+      payload.csvLog = await appendLaunchesToCsv(payload.launches || [], {
+        fetchedAt: payload.fetchedAt,
+        source: payload.source,
+      }).catch((err) => ({ error: err.message, added: 0 }));
       return json(res, 200, payload);
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/dataset/scrape-status") {
+      const stats = await readDailyScrapeStats();
+      return json(res, 200, { ok: true, ...stats });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/dataset/scrape-now") {
+      const result = await runDailyStartupScrape({ force: true });
+      return json(res, result?.error ? 502 : 200, { ok: !result?.error, ...result });
     }
 
     if (req.method === "POST" && url.pathname === "/api/analyze-idea") {

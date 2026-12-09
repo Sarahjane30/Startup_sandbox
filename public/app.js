@@ -205,7 +205,7 @@ function renderProductHunt(data) {
 async function loadProductHunt() {
   if (!ui.phGrid) return;
   if (ui.phRefreshBtn) ui.phRefreshBtn.disabled = true;
-  if (ui.phStatus) ui.phStatus.textContent = "Scraping Product Hunt and Google launch signals...";
+  if (ui.phStatus) ui.phStatus.textContent = "Scraping launches and logging new startups into the live CSV dataset...";
   ui.phGrid.innerHTML = `<article class="launch-card launch-skeleton"></article><article class="launch-card launch-skeleton"></article><article class="launch-card launch-skeleton"></article>`;
 
   try {

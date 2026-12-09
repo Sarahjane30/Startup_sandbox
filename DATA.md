@@ -16,6 +16,7 @@ Paths are under `ai_model/data_sets/` unless noted.
 | `data_sets/yc_companies.csv` | YC company reference list (sectors, batches, descriptions). |
 | `data_sets/Y_Combinator_2025.csv` | Newer YC 2025 snapshot for comps / sector cues. |
 | `data_sets/AI_Companies.csv` | AI-company reference set for similarity and positioning. |
+| `data_sets/daily_scraped_startups.csv` | **Dynamic** dataset: Product Hunt + Google News launches appended daily (deduped by name). Used as live reference comps. |
 
 ## Idea-validation packs
 
@@ -43,3 +44,4 @@ Paths are under `ai_model/data_sets/` unless noted.
 - **Text-aware scoring:** idea quality / specificity / vague-AI flags plus founder stage/skills/budget feed a learned meta calibrator on top of the tabular ensemble (tabular stay primary).
 - **Success comps:** YC `one_liner` / description fields from `yc_companies.csv` enrich success similarity text and UI “why similar” blurbs.
 - **Fixture CI:** `.github/workflows/idea-fixtures.yml` runs `eval_idea_fixtures.py` on changes under `ai_model/data_sets/`.
+- **Daily scrape:** server runs `startDailyStartupScrapeScheduler()` on boot; `/api/product-hunt` also appends new launches; `npm run scrape:startups` or `POST /api/dataset/scrape-now` force a refresh; GitHub Action `daily-startup-scrape.yml` commits CSV updates on a cron.

@@ -5,12 +5,18 @@ import { IDEA_CACHE_TTL_MS, IDEA_DATASET_MATCH_THRESHOLD, IDEA_LIVE_TIMEOUT_MS, 
 import { cachedAsync, fetchJson, fetchText, norm, parseCsv, safeText, splitKeywords, withTimeout } from "./utils.mjs";
 import { getWikipediaSummaryFromTitle, wikiCache } from "./liveData.mjs";
 import { runStartupModel, stopMlWorker } from "./mlWorker.mjs";
+import { DAILY_SCRAPE_CSV, onDatasetReload } from "./startupScrapeLog.mjs";
 
 const ideaAnalysisCache = new Map();
 const publicIdeaCache = new Map();
 let ideaDatasetsPromise = null;
 let sectorAdvicePackPromise = null;
 let sectorAdvicePack = null;
+
+onDatasetReload(() => {
+  ideaDatasetsPromise = null;
+  ideaAnalysisCache.clear();
+});
 
 const SECTOR_ADVICE_PATH = path.join(ideaDataDir, "sector_advice_pack.json");
 
@@ -737,17 +743,19 @@ async function loadIdeaDatasets() {
     readCsv("master_failure_dataset.csv"),
     readCsv("yc_companies.csv"),
     readCsv("Y_Combinator_2025.csv"),
-    readCsv("AI_Companies.csv")
-  ]).then(([training, failures, yc, yc2025, aiCompanies]) => {
+    readCsv("AI_Companies.csv"),
+    readCsv(DAILY_SCRAPE_CSV)
+  ]).then(([training, failures, yc, yc2025, aiCompanies, dailyScraped]) => {
     const trainingWithSector = training.map((row) => ({ ...row, _sectorGroup: normalizeIdeaSector(rowPick(row, "sector")) }));
     const successRows = trainingWithSector.filter((row) => rowPick(row, "target") === "1");
     const labeledFailureRows = trainingWithSector.filter((row) => rowPick(row, "target") === "0");
     const failureRows = failures.map((row) => ({ ...row, _sectorGroup: normalizeIdeaSector(rowPick(row, "Sector")) }));
-    const references = [...yc, ...yc2025, ...aiCompanies];
+    const references = [...yc, ...yc2025, ...aiCompanies, ...dailyScraped];
     return {
       training,
       failures,
       references,
+      dailyScraped,
       indexes: {
         successes: buildRowVectorIndex(
           successRows,

@@ -50,6 +50,7 @@ EXTRA_DATASET_FILES = [
     "yc_companies.csv",
     "Y_Combinator_2025.csv",
     "AI_Companies.csv",
+    "daily_scraped_startups.csv",
 ]
 
 SECTOR_KEYWORDS = {
@@ -607,10 +608,15 @@ def token_prefilter(rows: pd.DataFrame, text_column: str, idea: str, max_rows: i
 
 def generic_records_from_csv(path: Path) -> pd.DataFrame:
     cache_key = str(path)
-    if cache_key in _GENERIC_CSV_CACHE:
-        return _GENERIC_CSV_CACHE[cache_key]
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        mtime = None
+    cached = _GENERIC_CSV_CACHE.get(cache_key)
+    if cached is not None and cached.get("mtime") == mtime:
+        return cached["frame"]
 
-    df = pd.read_csv(path, low_memory=False, nrows=1600)
+    df = pd.read_csv(path, low_memory=False, nrows=5000)
     columns = {c.lower().strip(): c for c in df.columns}
 
     def first(*names: str) -> str | None:
@@ -653,7 +659,7 @@ def generic_records_from_csv(path: Path) -> pd.DataFrame:
             }
         )
     result = pd.DataFrame(rows)
-    _GENERIC_CSV_CACHE[cache_key] = result
+    _GENERIC_CSV_CACHE[cache_key] = {"mtime": mtime, "frame": result}
     return result
 
 
