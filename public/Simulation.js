@@ -438,6 +438,11 @@ function renderChoices(data) {
         </section>
       ` : ""}
 
+      <p class="budget-teach">
+        These sliders are only discretionary OpEx. COGS, fixed overhead, payroll fees, and tax still clear cash —
+        profit is not selling price minus cost price.
+      </p>
+
       <div class="budget-grid">
         ${categories.map((category) => `
           <label class="budget-row">
@@ -450,7 +455,7 @@ function renderChoices(data) {
 
       <div class="budget-footer">
         <div>
-          <span class="budget-label">Allocated</span>
+          <span class="budget-label">Allocated OpEx</span>
           <strong id="budgetAllocated">$0</strong>
           <small id="budgetWarning"></small>
         </div>
@@ -476,13 +481,19 @@ function renderChoices(data) {
     const warning = $("budgetWarning");
     if (allocated) allocated.textContent = formatMoney(total);
     window.SimWorld?.setAllocation(allocation);
-    renderBudgetMix(categories, allocation);
+    renderBudgetMix(categories, allocation, currentSimState);
     if (warning) {
+      const forced = Number(currentSimState?.pnl?.totals?.fixed || 0)
+        + Number(currentSimState?.pnl?.totals?.payrollTax || 0)
+        + Number(currentSimState?.pnl?.totals?.salesTax || 0)
+        + Number(currentSimState?.pnl?.totals?.cogs || 0);
       warning.textContent = total > Number(visible.cash || 0)
         ? "Over cash balance; engine will scale it down."
         : total < suggestedSpend * 0.55
-          ? "Under-spending may protect cash but slow learning."
-          : "";
+          ? "Under-spending may protect cash but slow learning. Fixed costs and tax still hit."
+          : forced
+            ? `OpEx ${formatMoney(total)} · forced costs still ~${formatMoney(forced)} (COGS/fixed/tax)`
+            : "";
     }
   };
 
@@ -1475,11 +1486,14 @@ function showMonthReveal(entry, data) {
   });
   if (data.actorNote) events.push({ title: "Deal update", text: data.actorNote });
   (data.officeFloor || [])
-    .filter((item) => item && ["Investor", "News", "Market", "Stress"].includes(item.engine))
-    .slice(0, 3)
+    .filter((item) => item && ["Investor", "News", "Market", "Stress", "Finance"].includes(item.engine))
+    .slice(0, 4)
     .forEach((item) => {
       events.push({ title: item.title || item.engine, text: item.body || "" });
     });
+  if (data.pnl?.lesson) {
+    events.unshift({ title: "True cost stack", text: data.pnl.lesson });
+  }
   const tradeoffs = (data.lesson?.tradeoffs || []).filter(Boolean).slice(0, 2);
   const nextMonth = Number(data.round?.month || entry.month + 1);
 
@@ -1574,22 +1588,47 @@ function renderVitals(data) {
   `;
 }
 
-function renderBudgetMix(categories = [], allocation = null) {
+function renderBudgetMix(categories = [], allocation = null, data = null) {
   const panel = $("simBudgetMix");
   if (!panel) return;
-  if (!categories.length) {
+  const pnl = data?.pnl;
+  const capital = data?.capitalReality;
+  if (!categories.length && !pnl) {
     panel.style.display = "none";
     return;
   }
   panel.style.display = "block";
-  const amounts = categories.map((c) => ({
+  const amounts = (categories || []).map((c) => ({
     key: c.key,
     label: c.label,
     amount: Number(allocation ? allocation[c.key] : c.amount) || 0,
   }));
   const total = amounts.reduce((sum, c) => sum + c.amount, 0);
+  const lines = pnl?.lines || [];
+  const terms = (pnl?.terms || []).slice(0, 4);
   panel.innerHTML = `
-    <div class="dash-panel-head"><span>Budget mix</span><small>${formatMoney(total)} / month</small></div>
+    <div class="dash-panel-head">
+      <span>True cost stack</span>
+      <small>${pnl ? `Net ${formatMoney(pnl.totals?.net || 0)}` : `${formatMoney(total)} OpEx`}</small>
+    </div>
+    <p class="pnl-kicker">${escapeHtml(pnl?.headline || "Profit is not selling price − cost price")}</p>
+    ${capital?.severity && capital.severity !== "ok" ? `
+      <div class="pnl-alert is-${escapeHtml(capital.severity)}">
+        <strong>Undercapitalized</strong>
+        <p>${escapeHtml(capital.message || "")}</p>
+      </div>
+    ` : ""}
+    ${lines.length ? `
+      <div class="pnl-stack">
+        ${lines.map((line) => `
+          <div class="pnl-line is-${escapeHtml(line.kind || "out")}" title="${escapeHtml(line.teach || "")}">
+            <span>${escapeHtml(line.label)}</span>
+            <strong>${formatMoney(line.amount)}</strong>
+          </div>
+        `).join("")}
+      </div>
+    ` : ""}
+    <div class="mix-caption">Discretionary OpEx mix (your budget sliders)</div>
     <div class="mix-list">
       ${amounts.map((c) => {
         const pct = total ? Math.round((c.amount / total) * 100) : 0;
@@ -1601,6 +1640,13 @@ function renderBudgetMix(categories = [], allocation = null) {
           </div>`;
       }).join("")}
     </div>
+    ${terms.length ? `
+      <div class="pnl-terms">
+        ${terms.map((item) => `
+          <div><strong>${escapeHtml(item.term)}</strong><span>${escapeHtml(item.meaning)}</span></div>
+        `).join("")}
+      </div>
+    ` : ""}
   `;
 }
 
@@ -1680,7 +1726,7 @@ function renderSim(data) {
   renderHud(data);
   renderWorld(data);
   renderVitals(data);
-  renderBudgetMix(data.operatingBudget?.categories || []);
+  renderBudgetMix(data.operatingBudget?.categories || [], null, data);
   renderMetrics(data);
   renderHiddenMetrics(data);
   renderAgentNotification(data);

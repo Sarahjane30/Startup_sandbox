@@ -247,6 +247,128 @@ def category_label(key, default_label, sector):
     return labels.get(sector) or ("Customer Success" if key == "clinical_ops" else "Legal & Compliance")
 
 
+# Sector economics used to teach: profit ≠ selling price − cost price.
+SECTOR_COST_PROFILE = {
+    "Manufacturing": {"cogsRate": 0.42, "fixed": 4200, "salesTax": 0.04, "minCapital": 80000, "fixedLabel": "Factory lease, insurance, utilities"},
+    "Healthcare": {"cogsRate": 0.28, "fixed": 3600, "salesTax": 0.0, "minCapital": 50000, "fixedLabel": "Clinic rent, malpractice cover, records systems"},
+    "Food Services": {"cogsRate": 0.38, "fixed": 2800, "salesTax": 0.07, "minCapital": 25000, "fixedLabel": "Kitchen lease, permits, cold storage"},
+    "Retail": {"cogsRate": 0.45, "fixed": 2200, "salesTax": 0.06, "minCapital": 20000, "fixedLabel": "Storage, returns desk, payment rails"},
+    "Fintech": {"cogsRate": 0.12, "fixed": 2500, "salesTax": 0.0, "minCapital": 35000, "fixedLabel": "Compliance tooling, bank rails, SOC2 basics"},
+    "AI": {"cogsRate": 0.18, "fixed": 1800, "salesTax": 0.0, "minCapital": 20000, "fixedLabel": "GPU/API baseline, model hosting seats"},
+    "EdTech": {"cogsRate": 0.16, "fixed": 1600, "salesTax": 0.0, "minCapital": 18000, "fixedLabel": "Content tools, LMS seats, student support"},
+    "Education": {"cogsRate": 0.16, "fixed": 1600, "salesTax": 0.0, "minCapital": 18000, "fixedLabel": "Classroom tools and support seats"},
+    "Pet Care": {"cogsRate": 0.30, "fixed": 2000, "salesTax": 0.05, "minCapital": 18000, "fixedLabel": "Clinic/space lease and supply fridge"},
+    "SaaS": {"cogsRate": 0.14, "fixed": 1500, "salesTax": 0.0, "minCapital": 15000, "fixedLabel": "Software seats, support tools, office basics"},
+}
+
+
+def sector_cost_profile(sector):
+    return SECTOR_COST_PROFILE.get(sector) or SECTOR_COST_PROFILE["SaaS"]
+
+
+def capital_reality_check(agent, startup=None):
+    """Surface undercapitalization for capital-intensive ideas."""
+    profile = sector_cost_profile(agent.sector)
+    minimum = profile["minCapital"]
+    cash = max(0.0, number(agent.cash))
+    product = safe_text((startup or {}).get("productType")).lower()
+    hardware = any(token in product for token in ("hardware", "device", "robot", "factory", "machine"))
+    if hardware:
+        minimum = max(minimum, 100000)
+    gap = max(0.0, minimum - cash)
+    severity = "ok"
+    if cash <= 0:
+        severity = "critical"
+    elif cash < minimum * 0.25:
+        severity = "critical"
+    elif cash < minimum * 0.6:
+        severity = "high"
+    elif cash < minimum:
+        severity = "warn"
+    return {
+        "sector": agent.sector,
+        "cash": round(cash),
+        "recommendedMinCapital": int(minimum),
+        "gap": round(gap),
+        "severity": severity,
+        "message": (
+            f"${round(cash):,} is far below a realistic {agent.sector} capitalization (~${int(minimum):,}). "
+            "You will feel fixed costs, compliance, and delivery costs before product margin ever looks like SP − CP."
+            if gap > 0
+            else f"Starting cash clears a rough {agent.sector} floor (~${int(minimum):,}). Still watch tax, fixed overhead, and COGS."
+        ),
+    }
+
+
+def compute_monthly_pnl(agent, allocation=None):
+    """Build a teaching P&L: revenue is not profit; tax and fixed costs still hit."""
+    profile = sector_cost_profile(agent.sector)
+    allocation = allocation or {key: 0 for key, _ in OPERATING_CATEGORIES}
+    for key, _ in OPERATING_CATEGORIES:
+        allocation.setdefault(key, 0)
+
+    revenue = max(0.0, number(agent.revenue))
+    opex = sum(max(0.0, number(allocation.get(key))) for key, _ in OPERATING_CATEGORIES)
+    # Variable delivery cost scales with sales + active customers (not with OpEx sliders).
+    unit = 2.8 if agent.sector in {"Manufacturing", "Food Services", "Retail", "Pet Care", "Healthcare"} else 1.1
+    cogs = revenue * profile["cogsRate"] + max(0.0, number(agent.customer_count)) * unit
+    gross_profit = revenue - cogs
+    # Undercapitalized companies still owe a floor; cash-starved runs feel the squeeze.
+    cash_factor = 1.0 if agent.cash >= profile["minCapital"] * 0.35 else 0.72
+    fixed = float(profile["fixed"]) * cash_factor
+    # Lean teams still pay a floor; bigger discretionary payroll raises employer burden.
+    payroll_base = max(0.0, number(allocation.get("hiring"))) + max(0.0, number(allocation.get("founder_salary")))
+    payroll_tax = payroll_base * 0.125 + max(0.0, agent.employees - 1) * 180
+    sales_tax = revenue * profile["salesTax"]
+    # Simplified income tax on contribution after opex + fixed (teaching model, not legal advice).
+    contribution = revenue - cogs - opex - fixed - payroll_tax - sales_tax
+    income_tax = max(0.0, contribution) * 0.15
+    total_outflow = opex + cogs + fixed + payroll_tax + sales_tax + income_tax
+    net = revenue - total_outflow
+    naive_margin = revenue  # what beginners assume when they only think "sales"
+    lines = [
+        {"key": "revenue", "label": "Gross revenue (sales)", "amount": round(revenue), "kind": "in", "teach": "This is the 'selling price' side people obsess over."},
+        {"key": "cogs", "label": "COGS / delivery cost", "amount": -round(cogs), "kind": "out", "teach": "Ingredients, fulfillment, compute, support — not free just because you sold something."},
+        {"key": "gross", "label": "Gross profit", "amount": round(gross_profit), "kind": "subtotal", "teach": "Even here you are not done. Gross ≠ take-home."},
+        {"key": "opex", "label": "Operating budget (your mix)", "amount": -round(opex), "kind": "out", "teach": "R&D, marketing, compliance, hiring, cloud, founder pay — choices you allocate."},
+        {"key": "fixed", "label": f"Fixed overhead · {profile['fixedLabel']}", "amount": -round(fixed), "kind": "out", "teach": "Rent, insurance, baseline tools hit even if sales are quiet."},
+        {"key": "payroll_tax", "label": "Payroll taxes & employer fees", "amount": -round(payroll_tax), "kind": "out", "teach": "Hiring and salary create statutory costs on top of the paycheck."},
+        {"key": "sales_tax", "label": "Sales / transaction taxes", "amount": -round(sales_tax), "kind": "out", "teach": "Some sectors owe tax on sales volume before you celebrate revenue."},
+        {"key": "income_tax", "label": "Income tax on contribution", "amount": -round(income_tax), "kind": "out", "teach": "When contribution turns positive, tax shows up. Profitability is not SP − CP."},
+        {"key": "net", "label": "Net cash this month", "amount": round(net), "kind": "net", "teach": "This is the number that actually moves runway."},
+    ]
+    return {
+        "headline": "Profit is not selling price − cost price",
+        "subtitle": "Revenue still pays COGS, fixed overhead, payroll fees, and tax before cash is yours.",
+        "sector": agent.sector,
+        "lines": lines,
+        "totals": {
+            "revenue": round(revenue),
+            "cogs": round(cogs),
+            "grossProfit": round(gross_profit),
+            "opex": round(opex),
+            "fixed": round(fixed),
+            "payrollTax": round(payroll_tax),
+            "salesTax": round(sales_tax),
+            "incomeTax": round(income_tax),
+            "totalOutflow": round(total_outflow),
+            "net": round(net),
+            "naiveTrap": round(naive_margin),
+        },
+        "terms": [
+            {"term": "COGS", "meaning": "Cost of goods / delivery — variable cost to fulfill each sale."},
+            {"term": "Fixed costs", "meaning": "Overhead that continues even on slow months (lease, insurance, baseline tools)."},
+            {"term": "Burn", "meaning": "Cash leaving the company each month across OpEx + forced costs."},
+            {"term": "Runway", "meaning": "Months until cash hits zero at the current net burn."},
+            {"term": "Contribution", "meaning": "What’s left after variable, operating, fixed, and tax frictions."},
+        ],
+        "lesson": (
+            f"In {agent.sector}, a beginner might celebrate ${round(revenue):,} revenue. "
+            f"After COGS, fixed overhead, payroll fees, and tax, net cash is ${round(net):,}."
+        ),
+    }
+
+
 def question_deck_for_state(agent, startup, previous_world=None):
     previous_world = previous_world or {}
     existing = previous_world.get("questionDeck")
@@ -1170,11 +1292,44 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         visible = visible_from_agent(agent, risk, survival)
         actors = actors_for_state(agent, {"actors": actors})
 
+    budget = default_operating_budget(agent)
+    projected_alloc = {item["key"]: item["amount"] for item in budget["categories"]}
+    pnl = (outcome or {}).get("pnl") if isinstance(outcome, dict) and outcome.get("pnl") else compute_monthly_pnl(agent, projected_alloc)
+    capital = (outcome or {}).get("capitalReality") if isinstance(outcome, dict) and outcome.get("capitalReality") else capital_reality_check(agent, startup)
+
+    # Inject a finance-desk beat so cost education shows up on the office floor.
+    finance_beat = {
+        "id": f"finance-{agent.current_month}",
+        "engine": "Finance",
+        "channel": "ops",
+        "from": "Finance desk",
+        "title": "True cost stack posted",
+        "body": pnl.get("lesson") or "OpEx is only one layer. COGS, fixed overhead, and tax still clear cash.",
+        "tone": "urgent" if pnl.get("totals", {}).get("net", 0) < 0 else "neutral",
+        "timeLabel": "11:05",
+        "effectHint": "runway uses net cash, not revenue",
+        "tag": "pnl",
+    }
+    if capital.get("severity") in {"warn", "high", "critical"}:
+        finance_beat["body"] = f"{capital.get('message')} {finance_beat['body']}"
+        finance_beat["tone"] = "urgent"
+    office_feed = list(office.get("feed") or [])
+    insert_at = 3 if len(office_feed) >= 3 else len(office_feed)
+    office_feed.insert(insert_at, finance_beat)
+
     chart = chart_point(f"Month {agent.current_month}", visible, previous_chart)
     summary = build_summary(agent, visible, outcome, status)
     actor_offer = None if actor_note else generate_actor_offer(agent, previous_world)
     if ended and not force_actor_offer:
         actor_offer = None
+    lesson = lesson_from_outcome(outcome)
+    if isinstance(lesson, dict):
+        tradeoffs = list(lesson.get("tradeoffs") or [])
+        tradeoffs.insert(0, pnl.get("lesson"))
+        if capital.get("severity") in {"warn", "high", "critical"}:
+            tradeoffs.insert(0, capital.get("message"))
+        lesson["tradeoffs"] = [item for item in tradeoffs if item][:8]
+        lesson.setdefault("why", pnl.get("headline"))
     return {
         "summary": summary,
         "patternMatch": pattern_match(agent, visible),
@@ -1189,7 +1344,7 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
             "burnRunway": "24+ months" if visible.get("runwayCapped") else f"{visible['runwayMonths']} months",
         },
         "round": round_data,
-        "lesson": lesson_from_outcome(outcome),
+        "lesson": lesson,
         "chartData": chart,
         "history": history or [],
         "timeline": [{
@@ -1205,7 +1360,9 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         }],
         "modelState": agent.to_dict(),
         "modelScenario": scenario,
-        "operatingBudget": default_operating_budget(agent),
+        "operatingBudget": budget,
+        "pnl": pnl,
+        "capitalReality": capital,
         "strategicQuestion": None if ended else strategic_question,
         "questionDeck": question_deck,
         "actors": actors,
@@ -1217,7 +1374,7 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         "countdownSeconds": 15,
         "news": world["news"],
         "pet": world["pet"],
-        "officeFloor": office.get("feed") or [],
+        "officeFloor": office_feed,
         "officeRipple": office.get("ripple") or {},
         "maxMonths": simulation_month_limit(startup),
         "engine": "python-sim-ml-random-forest",
@@ -1288,17 +1445,35 @@ def decision(payload):
     market_event = random_market_event(agent, allocation)
     pending = pending_from_allocation(agent, allocation, remaining_pending)
     total_spend = round(sum(allocation.values()))
+    pnl = compute_monthly_pnl(agent, allocation)
+    # Burn must include forced costs so cash reflects tax/fixed/COGS, not only the slider mix.
+    agent.burn_rate = max(500.0, float(pnl["totals"]["totalOutflow"]))
+    capital = capital_reality_check(agent, state.get("startup") or {})
     resolved = {
         "status": "resolved",
         "choice_made": "operating_budget",
         "outcome_label": "Operating budget submitted",
-        "narrative": f"You allocated ${total_spend:,} across the company. The month now resolves through burn, growth loops, hidden debt, and market pressure.",
+        "narrative": (
+            f"You allocated ${total_spend:,} of discretionary OpEx. "
+            f"The month still charges COGS, fixed overhead, payroll fees, and tax — "
+            f"net cash move about ${pnl['totals']['net']:,} before growth noise."
+        ),
         "effects_applied": effects,
         "lesson": operating_analysis_with_question(allocation, question_result, market_event, due),
+        "pnl": pnl,
+        "capitalReality": capital,
     }
     warnings = allocation_warnings(allocation)
     if requested_total > total_spend:
         warnings.insert(0, f"Requested spend was ${round(requested_total):,}, but only ${total_spend:,} could be used because cash was limited.")
+    if capital.get("severity") in {"warn", "high", "critical"}:
+        warnings.insert(0, capital["message"])
+    warnings.append(pnl["lesson"])
+    if pnl["totals"]["incomeTax"] > 0:
+        warnings.append(
+            f"Contribution turned positive, so income tax (~${pnl['totals']['incomeTax']:,}) appears. "
+            "Profitability is a stack, not selling price minus cost price."
+        )
     if warnings:
         resolved["lesson"]["tradeoffs"] = warnings + resolved["lesson"].get("tradeoffs", [])
         resolved["narrative"] = f"{resolved['narrative']} {warnings[0]}"
