@@ -1023,6 +1023,7 @@ def operating_analysis(allocation, market_event=None, due=None):
     high = max(allocation.items(), key=lambda item: item[1])[0]
     low = min(allocation.items(), key=lambda item: item[1])[0]
     labels = dict(OPERATING_CATEGORIES)
+    founder_share = ratio(allocation.get("founder_salary", 0), total)
     positives = {
         "rnd": "You poured fuel on the core product. Technical debt shrank, and power users noticed the speed.",
         "marketing": "You bought pure acquisition momentum. The market is talking about you, and top-of-funnel is buzzing.",
@@ -1030,7 +1031,12 @@ def operating_analysis(allocation, market_event=None, due=None):
         "clinical_ops": "You hand-held the users. Churn dropped, and they actually understand the workflow now.",
         "hiring": "You added serious muscle to the team. Capacity is up, and burnout risk just plummeted.",
         "cloud": "You bought peace of mind. Uptime is flawless, and the user experience feels instantaneous.",
-        "founder_salary": "You paid yourself. You can finally afford rent, and the existential dread has dialed back a notch.",
+        "founder_salary": (
+            "You paid yourself heavily. Rent is covered, but investors read founder-first budgets as weak operating discipline — "
+            "and stress still rises if product, retention, and runway keep rotting."
+            if founder_share > 0.35
+            else "You paid yourself a sane amount. Personal runway helps, but it does not replace team capacity or product quality."
+        ),
     }
     sacrifices = {
         "rnd": "You starved engineering. You might ship this month, but technical debt is silently compounding into a future crisis.",
@@ -1039,10 +1045,13 @@ def operating_analysis(allocation, market_event=None, due=None):
         "clinical_ops": "You abandoned the users. The product is confusing, and they are silently churning out the back door.",
         "hiring": "You ran the team ragged. Burn is lean, but morale is breaking and capacity is completely redlined.",
         "cloud": "You cheaped out on infrastructure. Growth is starting to feel like a liability as the servers strain.",
-        "founder_salary": "You chose the startup over yourself. Cash is saved, but you're running dangerously close to complete burnout.",
+        "founder_salary": "You chose the startup over yourself. Cash is saved, but unpaid founder stress compounds into burnout risk.",
     }
+    high_note = positives[high]
+    if high == "founder_salary" and founder_share > 0.35:
+        high_note = positives["founder_salary"]
     tradeoffs = [
-        f"Highest allocation: {labels.get(high, high)} at {round(ratio(allocation[high], total) * 100)}%. {positives[high]}",
+        f"Highest allocation: {labels.get(high, high)} at {round(ratio(allocation[high], total) * 100)}%. {high_note}",
         f"Lowest allocation: {labels.get(low, low)} at {round(ratio(allocation[low], total) * 100)}%. {sacrifices[low]}",
     ]
     if market_event:
@@ -1054,6 +1063,117 @@ def operating_analysis(allocation, market_event=None, due=None):
         "smartChoice": "Veterans play the entire board: managing the brutal tradeoff loops between growth, trust, runway, and team sanity.",
         "why": "This month was a collision of resource scarcity, external shocks, and the delayed consequences of your past decisions.",
         "tradeoffs": tradeoffs,
+    }
+
+
+def explain_failure(status, agent, visible, history=None, capital=None, pnl=None):
+    """Causal autopsy so shutdowns teach, instead of feeling random."""
+    if status in {None, "alive", "completed"}:
+        return None
+    history = history or []
+    capital = capital or {}
+    pnl = pnl or {}
+    stress = round(number(getattr(agent, "founder_stress", 0)))
+    morale = round(number(getattr(agent, "morale", 0)))
+    retention = round(number(visible.get("retention"), getattr(agent, "retention", 0)))
+    tech_debt = round(number(visible.get("technicalDebt"), getattr(agent, "tech_debt", 0)))
+    cash = round(number(visible.get("cash"), getattr(agent, "cash", 0)))
+    runway = visible.get("runwayMonths", getattr(agent, "runway", 0))
+    investor = round(number(visible.get("investorInterest"), getattr(agent, "investor_confidence", 0)))
+
+    causes = {
+        "dead_burnout": {
+            "title": "Founder burnout shutdown",
+            "headline": "The company still had some cash, but the founder hit a hard stop.",
+            "mechanism": (
+                "Burnout is a failure condition of its own. Paying yourself more can reduce personal panic briefly, "
+                "but it cannot offset collapsing retention, rising tech debt, investor silence, and endless firefighting."
+            ),
+        },
+        "dead_cash": {
+            "title": "Ran out of money",
+            "headline": "Cash hit zero before revenue could cover burn.",
+            "mechanism": (
+                "Runway is net of COGS, fixed overhead, payroll fees, tax, and OpEx — not selling price minus cost price. "
+                "When outflow stays above contribution, the company dies even if the idea still sounds good."
+            ),
+        },
+        "dead_morale": {
+            "title": "Team dissolved",
+            "headline": "Morale collapsed and the team could not hold together.",
+            "mechanism": "Under-hiring, founder stress contagion, and reliability hits turn a small team into an empty office.",
+        },
+    }
+    pack = causes.get(status) or {
+        "title": status.replace("_", " ").title(),
+        "headline": "The simulation hit a hard failure condition.",
+        "mechanism": "Multiple systems degraded at once until the company could not continue.",
+    }
+
+    chain = []
+    if status == "dead_burnout" and cash > 0:
+        chain.append(
+            f"Cash remaining (${cash:,}) does not prevent a burnout ending — the founder broke before the bank account did."
+        )
+    if stress >= 85:
+        chain.append(f"Founder stress peaked at {stress}/100.")
+    if morale <= 35:
+        chain.append(f"Team morale fell to {morale}/100.")
+    if retention <= 25:
+        chain.append(f"Retention cratered to {retention}% — users were not pulling the product forward.")
+    if tech_debt >= 70:
+        chain.append(f"Tech debt hit {tech_debt}/100, so every fix created two more fires.")
+    if investor <= 15:
+        chain.append("Investor interest went to near-zero, so fundraising could not rescue the month.")
+    if number(runway) < 1:
+        chain.append(f"Runway was only {runway} months — every shock felt existential.")
+    if capital.get("severity") in {"warn", "high", "critical"}:
+        chain.append(capital.get("message") or "Starting capital was thin for this sector.")
+    if not chain:
+        chain.append("Pressure accumulated across cash, product, and people until a hard stop triggered.")
+
+    lessons = []
+    if status == "dead_burnout":
+        lessons.extend([
+            "Delegate or hire before stress crosses ~70. Founder heroics do not scale.",
+            "A high founder salary with weak product/retention still reads as poor discipline to investors.",
+            "Protect focus time: reliability debt and competitor shocks compound stress fastest.",
+        ])
+    elif status == "dead_cash":
+        lessons.extend([
+            "Keep ≥6 months runway before aggressive growth spends.",
+            "Model forced costs (COGS, fixed overhead, tax) before celebrating revenue.",
+            "Fundraise from strength — not in the final 30 days of cash.",
+        ])
+    else:
+        lessons.extend([
+            "Watch morale and capacity as leading indicators, not lagging vanity metrics.",
+            "Balance acquisition with retention ops so growth does not empty the bucket.",
+        ])
+
+    recent = []
+    for item in history[-3:]:
+        if item.get("outcome"):
+            recent.append(item["outcome"])
+
+    return {
+        "status": status,
+        "title": pack["title"],
+        "headline": pack["headline"],
+        "mechanism": pack["mechanism"],
+        "chain": chain[:6],
+        "lessons": lessons[:4],
+        "recentPressure": recent,
+        "metrics": {
+            "cash": cash,
+            "runwayMonths": runway,
+            "stress": stress,
+            "morale": morale,
+            "retention": retention,
+            "techDebt": tech_debt,
+            "investorInterest": investor,
+            "netCash": (pnl.get("totals") or {}).get("net"),
+        },
     }
 
 
@@ -1318,7 +1438,8 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
     office_feed.insert(insert_at, finance_beat)
 
     chart = chart_point(f"Month {agent.current_month}", visible, previous_chart)
-    summary = build_summary(agent, visible, outcome, status)
+    autopsy = explain_failure(status, agent, visible, history=history, capital=capital, pnl=pnl) if ended else None
+    summary = build_summary(agent, visible, outcome, status, autopsy=autopsy)
     actor_offer = None if actor_note else generate_actor_offer(agent, previous_world)
     if ended and not force_actor_offer:
         actor_offer = None
@@ -1328,11 +1449,28 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         tradeoffs.insert(0, pnl.get("lesson"))
         if capital.get("severity") in {"warn", "high", "critical"}:
             tradeoffs.insert(0, capital.get("message"))
-        lesson["tradeoffs"] = [item for item in tradeoffs if item][:8]
+        if autopsy:
+            tradeoffs = list(autopsy.get("chain") or []) + tradeoffs
+            lesson["beginnerChoice"] = "Rookies treat salary or one metric as the fix. Veterans watch stress, retention, debt, and runway as one system."
+            lesson["smartChoice"] = autopsy.get("mechanism")
+            lesson["why"] = autopsy.get("headline")
+        lesson["tradeoffs"] = [item for item in tradeoffs if item][:10]
         lesson.setdefault("why", pnl.get("headline"))
+    report = None
+    if ended:
+        report = final_report(agent, history or [], startup, question_deck)
+        if isinstance(report, dict):
+            report["autopsy"] = autopsy
+            report["summary"] = summary
+            if autopsy and autopsy.get("lessons"):
+                skills = list(report.get("skillsToLearn") or [])
+                for tip in autopsy["lessons"]:
+                    if tip not in skills:
+                        skills.insert(0, tip)
+                report["skillsToLearn"] = skills[:6]
     return {
         "summary": summary,
-        "patternMatch": pattern_match(agent, visible),
+        "patternMatch": pattern_match(agent, visible, autopsy=autopsy),
         "founder": founder,
         "startup": startup,
         "visible": visible,
@@ -1363,6 +1501,7 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         "operatingBudget": budget,
         "pnl": pnl,
         "capitalReality": capital,
+        "failureAutopsy": autopsy,
         "strategicQuestion": None if ended else strategic_question,
         "questionDeck": question_deck,
         "actors": actors,
@@ -1386,21 +1525,27 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
             "survivalBlendMl": 0.35 if ml_survival is not None else 0.0,
         },
         "status": status,
-        "finalReport": final_report(agent, history or [], startup, question_deck) if ended else None,
+        "finalReport": report,
     }
 
 
-def build_summary(agent, visible, outcome, status):
+def build_summary(agent, visible, outcome, status, autopsy=None):
     if status != "alive":
         if status == "completed":
             return f"Simulation complete at Month {agent.current_month}. You stayed inside the selected run length and ended with ${visible['cash']:,}, {visible['runwayMonths']}{'+' if visible.get('runwayCapped') else ''} months runway, and {visible['users']:,} users."
+        if autopsy:
+            return f"{autopsy.get('headline')} {autopsy.get('mechanism')}"
         return f"The model marked this startup as {status.replace('_', ' ')}. Cash, morale, and stress pushed the company past a failure condition."
     if outcome:
         return f"{outcome.get('narrative', outcome.get('label', 'Decision applied'))} You now have ${visible['cash']:,}, {visible['runwayMonths']}{'+' if visible.get('runwayCapped') else ''} months runway, and {visible['users']:,} users."
     return f"Your {agent.sector} startup begins with ${visible['cash']:,}, {visible['runwayMonths']}{'+' if visible.get('runwayCapped') else ''} months runway, {visible['users']:,} early users, and {visible['healthScore']}/100 health."
 
 
-def pattern_match(agent, visible):
+def pattern_match(agent, visible, autopsy=None):
+    if autopsy:
+        chain = autopsy.get("chain") or []
+        tip = chain[0] if chain else autopsy.get("headline")
+        return f"{autopsy.get('title')}: {tip}"
     if visible["runwayMonths"] <= 3:
         return "You are playing the classic 'default dead' survival game. If you don't find a wedge before the cash burns out, this company dies."
     if visible["technicalDebt"] > 60:

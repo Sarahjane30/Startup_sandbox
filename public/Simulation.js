@@ -740,6 +740,7 @@ function renderDecisionIntelligence(rankedChoices) {
 
 function renderLesson(data) {
   const lesson = data.lesson || {};
+  const autopsy = data.failureAutopsy || data.finalReport?.autopsy;
   const lessonContainer = $("simLesson");
 
   if (!lessonContainer) return;
@@ -747,7 +748,8 @@ function renderLesson(data) {
   if (
     !lesson.beginnerChoice &&
     !lesson.smartChoice &&
-    !lesson.why
+    !lesson.why &&
+    !autopsy
   ) {
     lessonContainer.style.display = "none";
     return;
@@ -761,6 +763,18 @@ function renderLesson(data) {
     </div>
 
     <div class="debrief-card">
+      ${autopsy ? `
+        <div class="autopsy-banner">
+          <div class="card-label">${escapeHtml(autopsy.title || "Failure autopsy")}</div>
+          <h3>${escapeHtml(autopsy.headline || "")}</h3>
+          <p class="card-text">${escapeHtml(autopsy.mechanism || "")}</p>
+          ${Array.isArray(autopsy.chain) && autopsy.chain.length ? `
+            <ol class="autopsy-chain">
+              ${autopsy.chain.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}
+            </ol>
+          ` : ""}
+        </div>
+      ` : ""}
       <div class="debrief-grid">
         <div class="debrief-block danger">
           <div class="card-label">
@@ -1065,6 +1079,7 @@ function simGrade(data) {
 
 function experiencedFounderMoves(data) {
   const v = data.visible || {};
+  const autopsy = data.failureAutopsy || data.finalReport?.autopsy;
   const moves = simJourney
     .filter((entry) => entry.recommended && entry.answer && entry.recommended.id !== entry.answer.id)
     .slice(0, 5)
@@ -1072,6 +1087,13 @@ function experiencedFounderMoves(data) {
       month: entry.month,
       text: `You chose "${entry.answer.label}". An experienced founder would likely pick "${entry.recommended.label}"${entry.recommended.why ? `: ${entry.recommended.why.charAt(0).toLowerCase()}${entry.recommended.why.slice(1)}` : "."}`,
     }));
+  (autopsy?.lessons || []).forEach((tip) => moves.push({ text: tip }));
+  if (Number(v.retention) < 30) {
+    moves.push({ text: "Fix retention before more acquisition. A leaky bucket makes every marketing dollar look productive and then disappear." });
+  }
+  if (Number(v.technicalDebt) > 70 || Number(data.hidden?.productQuality) < 25) {
+    moves.push({ text: "Schedule a reliability/debt week. Shipping on a broken substrate is how stress and churn explode together." });
+  }
   if (Number(v.runwayMonths) < 4 && !v.runwayCapped) {
     moves.push({ text: "Cut burn earlier to keep at least 6 months of runway, so you are never fundraising from a position of panic." });
   }
@@ -1082,12 +1104,23 @@ function experiencedFounderMoves(data) {
     moves.push({ text: "Collect hard proof (paid pilots, retention cohorts) before pitching, so investors see evidence instead of promises." });
   }
   if (Number(v.founderStress) > 70) {
-    moves.push({ text: "Hire or delegate sooner. Founder burnout is one of the most common silent startup killers." });
+    moves.push({ text: "Hire or delegate sooner. Founder burnout can kill the company while cash is still left in the account." });
   }
-  if (!moves.length) {
-    moves.push({ text: "Your choices matched what an experienced founder would do. Next step: run it again with less cash to test your discipline." });
+  if (data.status === "dead_burnout" && Number(v.cash) > 0) {
+    moves.push({ text: "Remember: cash remaining does not equal founder capacity. Treat stress ≥70 as a board-level risk." });
   }
-  return moves;
+  // Deduplicate by text while keeping order.
+  const seen = new Set();
+  const unique = [];
+  moves.forEach((m) => {
+    if (!m?.text || seen.has(m.text)) return;
+    seen.add(m.text);
+    unique.push(m);
+  });
+  if (!unique.length) {
+    unique.push({ text: "Your choices matched what an experienced founder would do. Next step: run it again with less cash to test your discipline." });
+  }
+  return unique.slice(0, 8);
 }
 
 function formatDelta(value, kind) {
@@ -1133,6 +1166,18 @@ function renderFinalReport(data) {
         </div>
         <button id="simPdfBtn" class="sim-btn sim-pdf-btn" type="button">Download PDF</button>
       </div>
+      ${report.autopsy ? `
+        <div class="autopsy-banner in-report">
+          <div class="card-label">${escapeHtml(report.autopsy.title || "Failure autopsy")}</div>
+          <h4>${escapeHtml(report.autopsy.headline || "")}</h4>
+          <p>${escapeHtml(report.autopsy.mechanism || "")}</p>
+          ${Array.isArray(report.autopsy.chain) ? `
+            <ol class="autopsy-chain">
+              ${report.autopsy.chain.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}
+            </ol>
+          ` : ""}
+        </div>
+      ` : ""}
       <div class="report-final-stats">
         <div><span>Cash</span><strong>${formatMoney(v.cash)}</strong></div>
         <div><span>Users</span><strong>${Math.round(Number(v.users) || 0).toLocaleString()}</strong></div>

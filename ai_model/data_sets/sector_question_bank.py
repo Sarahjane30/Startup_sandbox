@@ -260,9 +260,15 @@ def final_report(agent, history, startup, deck):
         skills.append("Founder operating cadence and delegation")
     if not skills:
         skills.append("Scaling repeatable go-to-market without losing quality")
+    failed = not getattr(agent, "is_alive", True)
+    summary = (
+        f"The company shut down around month {agent.current_month}. Use the autopsy below to see which system failed first — cash, burnout, or team."
+        if failed
+        else f"You completed {agent.current_month} months in a {sector} simulation. The report maps your operating habits to skill gaps and next analyses."
+    )
     return {
         "title": f"{sector} Founder Clarity Report",
-        "summary": f"You completed {agent.current_month} months in a {sector} simulation. The report maps your operating habits to skill gaps and next analyses.",
+        "summary": summary,
         "scores": {
             "clarity": round((agent.retention + agent.product_quality + max(0, 100 - agent.regulatory_risk)) / 3),
             "fundraisingReadiness": round(agent.investor_confidence),
@@ -275,6 +281,7 @@ def final_report(agent, history, startup, deck):
             "Fundraising readiness",
             "Moats and competitive positioning",
             "Startup finance and runway control",
+            "Founder energy and delegation",
         ],
         "companiesToAnalyze": profile["companies"],
         "questionCoverage": len(deck or []),
