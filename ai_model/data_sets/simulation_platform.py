@@ -257,8 +257,6 @@ def question_deck_for_state(agent, startup, previous_world=None):
 
 def actors_for_state(agent, previous_world=None):
     previous_world = previous_world or {}
-    if previous_world.get("actors"):
-        return previous_world["actors"]
     pools = {
         "AI": ("Northstar Ventures", "Maya Chen", "VectorPilot"),
         "Healthcare": ("Cedar Health Fund", "Dr. Rhea Kapoor", "Synapse Health"),
@@ -271,11 +269,332 @@ def actors_for_state(agent, previous_world=None):
         "SaaS": ("Operator Seed Fund", "Samir Cole", "WorkGrid"),
     }
     investor, angel, competitor = pools.get(canonical_sector(agent.sector), pools["SaaS"])
+    previous = previous_world.get("actors") or {}
+    investor_name = (previous.get("investor") or {}).get("name") or investor
+    angel_name = (previous.get("angel") or {}).get("name") or angel
+    competitor_name = (previous.get("competitor") or {}).get("name") or competitor
+
+    if agent.investor_confidence >= 70:
+        investor_mood = "leaning in — wants a deeper dive"
+    elif agent.investor_confidence >= 45:
+        investor_mood = "watching traction closely"
+    elif agent.runway < 4:
+        investor_mood = "nervous about runway"
+    else:
+        investor_mood = "cooling off — needs proof"
+
+    if agent.founder_credibility >= 65:
+        angel_mood = "offering intros and advice"
+    elif agent.morale < 40:
+        angel_mood = "worried about founder load"
+    else:
+        angel_mood = "checking in on the team"
+
+    if agent.competition_pressure >= 70:
+        competitor_mood = "shipping loudly and poaching deals"
+    elif agent.competition_pressure >= 40:
+        competitor_mood = "pushing a parallel narrative"
+    else:
+        competitor_mood = "still quiet in your lane"
+
     return {
-        "investor": {"name": investor, "mood": "watching traction", "signal": round(agent.investor_confidence)},
-        "angel": {"name": angel, "mood": "open to helping", "signal": round(agent.founder_credibility)},
-        "competitor": {"name": competitor, "mood": "moving loudly", "signal": round(agent.competition_pressure)},
+        "investor": {
+            "name": investor_name,
+            "mood": investor_mood,
+            "signal": round(agent.investor_confidence),
+            "channel": "email",
+        },
+        "angel": {
+            "name": angel_name,
+            "mood": angel_mood,
+            "signal": round(agent.founder_credibility),
+            "channel": "slack",
+        },
+        "competitor": {
+            "name": competitor_name,
+            "mood": competitor_mood,
+            "signal": round(agent.competition_pressure),
+            "channel": "market",
+        },
     }
+
+
+def _news_blurb(item, agent):
+    sentiment = (item or {}).get("sentiment") or "neutral"
+    name = getattr(agent, "name", None) or "the startup"
+    if sentiment == "positive":
+        return f"Operators on the floor are screenshotting this. {name}'s story just got easier to sell."
+    if sentiment == "negative":
+        return f"Slack lights up. Someone forwards it to the investor thread before you can frame it."
+    return f"The news desk is ambient noise for now — useful color for next week's board update."
+
+
+def build_office_floor(agent, actors, news, pet, market_event=None, due_consequences=None, outcome=None, ml_meta=None):
+    """Compose a living office feed where engines visibly react to each other."""
+    actors = actors or {}
+    news = list(news or [])
+    pet = pet or {}
+    due_consequences = due_consequences or []
+    ml_meta = ml_meta or {}
+    feed = []
+    ripple = {}
+
+    def push(item, effects=None):
+        feed.append(item)
+        if effects:
+            for key, value in effects.items():
+                ripple[key] = ripple.get(key, 0) + value
+
+    investor = actors.get("investor") or {}
+    angel = actors.get("angel") or {}
+    competitor = actors.get("competitor") or {}
+    investor_engine = InvestorEngine()
+    email = investor_engine.generate_investor_email(agent.__dict__)
+    top_news = news[0] if news else None
+
+    push({
+        "id": f"ml-{agent.current_month}",
+        "engine": "Sim ML",
+        "channel": "model",
+        "from": "Decision model",
+        "title": "Month forecast locked",
+        "body": (
+            f"{ml_meta.get('modelType') or 'RandomForest'} scored this operating plan against "
+            f"{ml_meta.get('trainedRows') or 'trained'} trajectories. Survival prior is blended into the HUD."
+        ),
+        "tone": "neutral",
+        "timeLabel": "08:55",
+    })
+
+    if top_news:
+        push({
+            "id": f"news-{agent.current_month}-0",
+            "engine": "News",
+            "channel": "wire",
+            "from": top_news.get("publication") or "Startup Wire",
+            "title": top_news.get("headline") or "Market brief",
+            "body": _news_blurb(top_news, agent),
+            "tone": top_news.get("sentiment") or "neutral",
+            "timeLabel": "09:10",
+            "tag": top_news.get("category") or "market",
+        })
+
+    email_tone = email.get("sentiment") or "concerned"
+    if top_news and email_tone != "positive":
+        email_body = (
+            f"Saw the {top_news.get('publication') or 'press'} piece — \"{(top_news.get('headline') or '')[:72]}\". "
+            f"{email.get('body')}"
+        )
+        reacts_to = f"news-{agent.current_month}-0"
+    else:
+        email_body = email.get("body") or "Sending a quick pulse check on traction and burn."
+        reacts_to = None
+
+    investor_effects = {}
+    if email_tone == "positive":
+        investor_effects = {"investor_confidence": 1.5, "founder_stress": -1}
+    elif email_tone == "negative":
+        investor_effects = {"investor_confidence": -2, "founder_stress": 2.5}
+    else:
+        investor_effects = {"investor_confidence": -0.5, "founder_stress": 1}
+
+    push({
+        "id": f"investor-{agent.current_month}",
+        "engine": "Investor",
+        "channel": "email",
+        "from": investor.get("name") or email.get("from") or "Lead investor",
+        "title": "Investor email landed",
+        "body": email_body,
+        "tone": "urgent" if email_tone == "negative" else email_tone,
+        "timeLabel": "09:40",
+        "reactsTo": reacts_to,
+        "effectHint": (
+            "confidence softens" if email_tone == "negative"
+            else "confidence ticks up" if email_tone == "positive"
+            else "watching closely"
+        ),
+    }, investor_effects)
+
+    if angel:
+        if agent.morale < 45 or agent.founder_stress > 70:
+            angel_body = (
+                f"{angel.get('name')} DMs you: \"You're carrying too much. Want me to sit in on the next customer call "
+                f"and take fundraising off your plate for a week?\""
+            )
+            angel_tone = "urgent"
+            angel_effects = {"morale": 2, "founder_stress": -2}
+        elif agent.investor_confidence >= 60:
+            angel_body = (
+                f"{angel.get('name')} pings the founders channel: \"I can warm-intro two operators who felt the same "
+                f"wedge. Don't pitch the deck — pitch the proof.\""
+            )
+            angel_tone = "positive"
+            angel_effects = {"founder_credibility": 1, "investor_confidence": 0.8}
+        else:
+            angel_body = (
+                f"{angel.get('name')} checks in: \"{angel.get('mood')}. Keep me close to the retention numbers.\""
+            )
+            angel_tone = "neutral"
+            angel_effects = {"founder_credibility": 0.4}
+        push({
+            "id": f"angel-{agent.current_month}",
+            "engine": "Founder",
+            "channel": "slack",
+            "from": angel.get("name") or "Angel",
+            "title": "Angel on Slack",
+            "body": angel_body,
+            "tone": angel_tone,
+            "timeLabel": "10:15",
+            "reactsTo": f"investor-{agent.current_month}",
+            "effectHint": "team trust shifts",
+        }, angel_effects)
+
+    if agent.product_quality < 40 or agent.tech_debt > 55:
+        push({
+            "id": f"product-{agent.current_month}",
+            "engine": "Product",
+            "channel": "standup",
+            "from": "Eng lead",
+            "title": "Standup gets tense",
+            "body": (
+                f"Product quality sits near {round(agent.product_quality)} with tech debt at {round(agent.tech_debt)}. "
+                "Engineering wants a freeze week; sales wants demos. The room splits."
+            ),
+            "tone": "urgent",
+            "timeLabel": "10:45",
+            "effectHint": "quality pressure",
+        }, {"morale": -1.5, "founder_stress": 1.5, "tech_debt": 0.8})
+    else:
+        push({
+            "id": f"product-{agent.current_month}",
+            "engine": "Product",
+            "channel": "standup",
+            "from": "Eng lead",
+            "title": "Build is shipping",
+            "body": (
+                f"Standup is calm. Quality ~{round(agent.product_quality)}, debt ~{round(agent.tech_debt)}. "
+                "A small polish ticket lands before lunch."
+            ),
+            "tone": "positive",
+            "timeLabel": "10:45",
+        }, {"product_quality": 0.6, "morale": 0.5})
+
+    if agent.founder_stress >= 65 or agent.runway < 5:
+        push({
+            "id": f"stress-{agent.current_month}",
+            "engine": "Stress",
+            "channel": "hallway",
+            "from": "You",
+            "title": "Founder stress spike",
+            "body": (
+                f"Stress is {round(agent.founder_stress)}/100 with ~{round(agent.runway, 1)} months runway. "
+                "You skip lunch, rewrite the investor reply twice, and the team notices the vibe."
+            ),
+            "tone": "urgent",
+            "timeLabel": "12:20",
+            "reactsTo": f"investor-{agent.current_month}",
+            "effectHint": "morale contagion",
+        }, {"morale": -1.2, "productivity": -1})
+    else:
+        push({
+            "id": f"stress-{agent.current_month}",
+            "engine": "Stress",
+            "channel": "hallway",
+            "from": "Ops",
+            "title": "Office finds a rhythm",
+            "body": "Coffee machine chatter is normal. Someone books a Friday demo night without asking permission.",
+            "tone": "positive",
+            "timeLabel": "12:20",
+        }, {"morale": 0.8})
+
+    if market_event:
+        push({
+            "id": f"market-{agent.current_month}",
+            "engine": "Market",
+            "channel": "wire",
+            "from": competitor.get("name") or "Market desk",
+            "title": market_event.get("title") or "Market shock",
+            "body": market_event.get("message") or "External pressure just moved the board.",
+            "tone": "urgent",
+            "timeLabel": "14:05",
+            "tag": market_event.get("type") or "event",
+        })
+        push({
+            "id": f"competitor-react-{agent.current_month}",
+            "engine": "Market",
+            "channel": "slack",
+            "from": "Competitive intel",
+            "title": f"{competitor.get('name') or 'Rival'} reacts",
+            "body": f"{competitor.get('mood')}. Your sales channel starts hearing their talking points mirrored back.",
+            "tone": "negative",
+            "timeLabel": "14:20",
+            "reactsTo": f"market-{agent.current_month}",
+        }, {"competition_pressure": 1.5, "investor_confidence": -0.8})
+
+    for index, item in enumerate(due_consequences[:2]):
+        push({
+            "id": f"debt-{agent.current_month}-{index}",
+            "engine": "Market",
+            "channel": "ops",
+            "from": "Delayed risk",
+            "title": item.get("type") or item.get("title") or "Consequence lands",
+            "body": item.get("message") or "A choice from earlier months finally hits the P&L.",
+            "tone": "urgent",
+            "timeLabel": "15:10",
+        })
+
+    pet_profile = pet.get("profile") or {}
+    pet_events = pet.get("events") or []
+    if pet_profile:
+        if pet_events:
+            event = pet_events[0]
+            pet_body = event.get("narrative") or f"{pet_profile.get('name') or 'Office pet'} steals the afternoon."
+            pet_effects = event.get("effects") or {"morale": 1}
+        else:
+            pet_body = (
+                f"{pet_profile.get('name') or 'Byte'} does a lap of the desks. "
+                f"{pet_profile.get('personality') or 'Quiet culture glue.'}"
+            )
+            pet_effects = {"morale": 0.7, "founder_stress": -0.5}
+        push({
+            "id": f"pet-{agent.current_month}",
+            "engine": "Pet",
+            "channel": "hallway",
+            "from": pet_profile.get("name") or "Office pet",
+            "title": "Culture break",
+            "body": pet_body,
+            "tone": "positive",
+            "timeLabel": "16:00",
+            "reactsTo": f"stress-{agent.current_month}",
+            "effectHint": "tiny morale lift",
+        }, {k: v for k, v in pet_effects.items() if isinstance(v, (int, float))})
+
+    if outcome and (outcome.get("narrative") or outcome.get("outcome_label")):
+        push({
+            "id": f"ops-{agent.current_month}",
+            "engine": "Startup Agent",
+            "channel": "ops",
+            "from": "Ops ledger",
+            "title": outcome.get("outcome_label") or "Budget resolved",
+            "body": outcome.get("narrative") or "The month closes and metrics recompute.",
+            "tone": "neutral",
+            "timeLabel": "17:30",
+        })
+
+    for item in news[1:3]:
+        push({
+            "id": f"news-{agent.current_month}-{item.get('category')}",
+            "engine": "News",
+            "channel": "wire",
+            "from": item.get("publication") or "Industry press",
+            "title": item.get("headline") or "Follow-on coverage",
+            "body": _news_blurb(item, agent),
+            "tone": item.get("sentiment") or "neutral",
+            "timeLabel": "18:05",
+            "tag": item.get("category") or "market",
+        })
+
+    return {"feed": feed, "ripple": ripple}
 
 
 def sanitize_allocation(allocation, agent):
@@ -482,24 +801,39 @@ def generate_actor_offer(agent, previous_world=None):
             "declineLabel": "Ignore warning",
         }
 
-    if confidence >= 52 and health >= 45 and random.random() < 0.34:
+    if confidence >= 48 and health >= 40 and random.random() < 0.48:
         round_result = investor_engine.simulate_funding_round(agent.__dict__, max(0.25, agent.founder_credibility / 100))
         if round_result.get("success"):
             amount = max(25000, round_result.get("amount", 0))
             dilution = min(22, max(4, round(amount / max(agent.valuation, 250000) * 100, 1)))
+            email = round_result.get("investor_email") or {}
             return {
                 "id": f"offer-{agent.current_month}-{random.randint(100, 999)}",
                 "type": "investment",
-                "from": round_result.get("investor_name") or "Seed investor",
+                "from": round_result.get("investor_name") or email.get("from") or "Seed investor",
                 "title": "Investment Offer",
-                "message": round_result.get("investor_email", {}).get("body") or round_result.get("narrative"),
+                "message": email.get("body") or round_result.get("narrative"),
                 "amount": round(amount),
                 "dilution": dilution,
                 "acceptLabel": f"Accept ${round(amount):,}",
                 "declineLabel": "Decline terms",
             }
 
-    if runway < 4 and random.random() < 0.42:
+    if confidence >= 35 and random.random() < 0.28:
+        email = investor_engine.generate_investor_email(agent.__dict__)
+        return {
+            "id": f"note-{agent.current_month}-{random.randint(100, 999)}",
+            "type": "checkin",
+            "from": email.get("from") or "Seed investor",
+            "title": "Investor check-in",
+            "message": email.get("body") or "Can we get a tighter update on burn, retention, and next proof point?",
+            "amount": 0,
+            "dilution": 0,
+            "acceptLabel": "Send a crisp update",
+            "declineLabel": "Defer until next month",
+        }
+
+    if runway < 4 and random.random() < 0.55:
         amount = max(10000, round(min(agent.burn_rate * 2.5, 150000) / 5000) * 5000)
         dilution = min(30, max(8, round(amount / max(agent.valuation * 0.65, 100000) * 100, 1)))
         return {
@@ -541,6 +875,12 @@ def apply_actor_decision(agent, offer, decision):
             return "Accepted the governance warning. Investors regained some trust, but the founder feels the constraint."
         apply_micro_effects(agent, {"founder_credibility": -8, "investor_confidence": -8, "morale": -5})
         return "Ignored the governance warning. The agent network now treats founder discipline as a risk."
+    if offer.get("type") == "checkin":
+        if action == "accept":
+            apply_micro_effects(agent, {"investor_confidence": 3, "founder_credibility": 2, "founder_stress": 1})
+            return f"Sent a crisp update to {offer.get('from')}. The relationship warms a notch."
+        apply_micro_effects(agent, {"investor_confidence": -2, "founder_stress": -1})
+        return f"Deferred the check-in with {offer.get('from')}. You bought calm today and skepticism tomorrow."
     return None
 
 
@@ -633,6 +973,13 @@ def enrich_world(agent, previous=None):
             apply_micro_effects(agent, event.get("effects") or {})
 
     news_feed = news_engine.generate_news_feed(agent.__dict__, count=3)
+    for item in news_feed:
+        item["blurb"] = _news_blurb(item, agent)
+        item["impact"] = (
+            "helps fundraising narrative" if item.get("sentiment") == "positive"
+            else "spooks the investor thread" if item.get("sentiment") == "negative"
+            else "ambient market color"
+        )
     return {
         "news": news_feed,
         "pet": {
@@ -803,6 +1150,26 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         round_data["choices"] = []
         round_data["title"] = "Startup Shut Down"
         round_data["narrative"] = f"The company could not continue past Month {agent.current_month} ({status.replace('_', ' ')})."
+    office = build_office_floor(
+        agent,
+        actors,
+        world.get("news"),
+        world.get("pet"),
+        market_event=market_event,
+        due_consequences=due_consequences,
+        outcome=outcome,
+        ml_meta=ml_meta,
+    )
+    if office.get("ripple") and status == "alive":
+        apply_micro_effects(agent, office["ripple"])
+        # Refresh derived vitals after office-floor ripples.
+        risk = engine.prob.compute_risk_score(agent.__dict__)
+        survival = engine.prob.survival_probability(agent.__dict__)
+        if ml_survival is not None:
+            survival = round(0.65 * float(survival) + 0.35 * float(ml_survival), 4)
+        visible = visible_from_agent(agent, risk, survival)
+        actors = actors_for_state(agent, {"actors": actors})
+
     chart = chart_point(f"Month {agent.current_month}", visible, previous_chart)
     summary = build_summary(agent, visible, outcome, status)
     actor_offer = None if actor_note else generate_actor_offer(agent, previous_world)
@@ -850,6 +1217,8 @@ def package_output(agent, scenario, founder, startup, history=None, previous_cha
         "countdownSeconds": 15,
         "news": world["news"],
         "pet": world["pet"],
+        "officeFloor": office.get("feed") or [],
+        "officeRipple": office.get("ripple") or {},
         "maxMonths": simulation_month_limit(startup),
         "engine": "python-sim-ml-random-forest",
         "ml": {

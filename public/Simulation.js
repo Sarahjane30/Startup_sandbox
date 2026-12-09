@@ -588,19 +588,20 @@ function renderWorldPanel(data) {
   const marketEvent = data.marketEvent;
   const due = data.dueConsequences || [];
   const actors = data.actors || {};
-  if (!news.length && !showPet && !marketEvent && !due.length && !actors.investor) {
+  const hasActors = Boolean(actors.investor || actors.angel || actors.competitor);
+  if (!news.length && !showPet && !marketEvent && !due.length && !hasActors) {
     panel.style.display = "none";
     return;
   }
   panel.style.display = "grid";
-  panel.className = "world-grid";
+  panel.className = "world-grid office-world-grid";
   panel.innerHTML = `
     <section class="sim-card world-card actor-card">
-      <div class="sim-card-title">INVESTORS / ANGELS / COMPETITORS</div>
+      <div class="sim-card-title">PEOPLE IN THE BUILDING</div>
       <div class="actor-list">
         ${["investor", "angel", "competitor"].map((key) => actors[key] ? `
-          <div class="actor-item">
-            <span>${escapeHtml(key)}</span>
+          <div class="actor-item is-${escapeHtml(key)}">
+            <span>${escapeHtml(key)} · ${escapeHtml(actors[key].channel || "signal")}</span>
             <strong>${escapeHtml(actors[key].name)}</strong>
             <p>${escapeHtml(actors[key].mood || "")}</p>
             <small>Signal ${escapeHtml(actors[key].signal ?? "--")}/100</small>
@@ -609,7 +610,7 @@ function renderWorldPanel(data) {
       </div>
     </section>
     <section class="sim-card world-card">
-      <div class="sim-card-title">MARKET SIGNALS</div>
+      <div class="sim-card-title">NEWSROOM</div>
       <div class="news-list">
         ${marketEvent ? `
           <article class="news-item negative">
@@ -636,6 +637,7 @@ function renderWorldPanel(data) {
             <div>
               <span>${escapeHtml(item.publication || "Startup Wire")}</span>
               <strong>${escapeHtml(item.headline || "")}</strong>
+              <p>${escapeHtml(item.blurb || item.impact || "Market color hits the floor.")}</p>
             </div>
             <small>${escapeHtml(item.category || "market")}</small>
           </article>
@@ -644,7 +646,7 @@ function renderWorldPanel(data) {
     </section>
     ${showPet ? `
     <section class="sim-card world-card">
-      <div class="sim-card-title">PET ENGINE</div>
+      <div class="sim-card-title">CULTURE DESK</div>
       <div class="pet-profile">
         <span>${escapeHtml(pet.profile?.name || "Office pet")}</span>
         <strong>${escapeHtml(pet.profile?.breed || pet.profile?.species || "Culture companion")}</strong>
@@ -1472,6 +1474,12 @@ function showMonthReveal(entry, data) {
     if (item && (item.title || item.message)) events.push({ title: item.title || "Consequence", text: item.message || "" });
   });
   if (data.actorNote) events.push({ title: "Deal update", text: data.actorNote });
+  (data.officeFloor || [])
+    .filter((item) => item && ["Investor", "News", "Market", "Stress"].includes(item.engine))
+    .slice(0, 3)
+    .forEach((item) => {
+      events.push({ title: item.title || item.engine, text: item.body || "" });
+    });
   const tradeoffs = (data.lesson?.tradeoffs || []).filter(Boolean).slice(0, 2);
   const nextMonth = Number(data.round?.month || entry.month + 1);
 
@@ -1689,33 +1697,57 @@ function renderSim(data) {
 function renderFounderLog(data) {
   const log = $("founderLog");
   if (!log) return;
-  const visible = data.visible || {};
-  const hidden = data.hidden || {};
-  const startup = data.startup || {};
-  const sector = data.modelState?.sector || startup.industry || "Startup";
-  const ml = data.ml || {};
-  const mlLabel = ml.modelType
-    ? `${ml.modelType}${ml.trainedRows ? ` · ${ml.trainedRows} rows` : ""}`
-    : (data.engine || "python-sim-ml-random-forest");
-  const rows = [
-    ["Sim ML Model", mlLabel, "Decision outcome model"],
-    ["Startup Agent", data.engine || "python-sim-ml-random-forest", "Core world model"],
-    ["Event Generator", data.modelScenario?.title || data.round?.title || "Strategic Focus", "Monthly scenario"],
-    ["Investor Engine", `${visible.investorInterest ?? hidden.investorConfidence ?? "--"}/100`, "Fundraising signal"],
-    ["Stress Engine", `${visible.founderStress ?? hidden.founderBurnout ?? "--"}/100`, "Founder load"],
-    ["Founder Engine", `${hidden.teamTrust ?? visible.morale ?? "--"}/100`, "Team trust"],
-    ["Market Engine", `${visible.riskScore ?? hidden.competition ?? "--"}/100`, "Risk pressure"],
-    ["Product Engine", `${hidden.productQuality ?? visible.technicalDebt ?? "--"}/100`, "Build quality"],
-    ["Market Signals", `${(data.news || []).length} signals`, "Grounded external pressure"],
-    ...(data.pet?.profile ? [["Pet Engine", data.pet.profile.name || "Active", "Pet care culture simulator"]] : []),
-    ["Tagline Engine", data.modelState?.tagline || startup.idea || sector, "Company thesis"],
-  ];
-  log.innerHTML = rows.map(([label, value]) => `
-    <div class="log-item">
-      <span class="log-month">${escapeHtml(label.slice(0, 2).toUpperCase())}</span>
-      <div><strong>${escapeHtml(label)}</strong><p>${escapeHtml(value)}</p></div>
-    </div>
-  `).join("");
+  const meta = $("officeFeedMeta");
+  const feed = Array.isArray(data.officeFloor) ? data.officeFloor : [];
+  const ripple = data.officeRipple || {};
+  const rippleBits = Object.entries(ripple)
+    .filter(([, value]) => Number(value))
+    .slice(0, 3)
+    .map(([key, value]) => `${key.replace(/_/g, " ")} ${Number(value) > 0 ? "+" : ""}${Number(value).toFixed(1)}`);
+  if (meta) {
+    meta.textContent = feed.length
+      ? `${feed.length} interactions · ${rippleBits.join(" · ") || "moods shifting"}`
+      : "Engines idle";
+  }
+  if (!feed.length) {
+    const visible = data.visible || {};
+    log.innerHTML = `
+      <div class="office-empty">
+        <strong>Office is quiet</strong>
+        <p>Submit a month to wake investors, news, product standup, and culture.</p>
+        <small>Investor interest ${escapeHtml(visible.investorInterest ?? "--")}/100 · Stress ${escapeHtml(visible.founderStress ?? "--")}/100</small>
+      </div>
+    `;
+    return;
+  }
+  log.innerHTML = feed.map((item, index) => {
+    const tone = escapeHtml(item.tone || "neutral");
+    const engine = escapeHtml(item.engine || "Ops");
+    const channel = escapeHtml(item.channel || "ops");
+    const reacts = item.reactsTo
+      ? `<em class="office-reacts">reacts to earlier ${escapeHtml(String(item.reactsTo).split("-")[0])} signal</em>`
+      : "";
+    return `
+      <article class="office-item tone-${tone}" style="animation-delay:${Math.min(index, 8) * 55}ms">
+        <div class="office-rail">
+          <span class="office-time">${escapeHtml(item.timeLabel || "--:--")}</span>
+          <span class="office-engine">${engine}</span>
+        </div>
+        <div class="office-body">
+          <div class="office-top">
+            <strong>${escapeHtml(item.title || "Update")}</strong>
+            <span>${escapeHtml(item.from || "Ops")} · ${channel}</span>
+          </div>
+          <p>${escapeHtml(item.body || "")}</p>
+          <div class="office-foot">
+            ${item.tag ? `<small>${escapeHtml(item.tag)}</small>` : ""}
+            ${item.effectHint ? `<small class="office-effect">${escapeHtml(item.effectHint)}</small>` : ""}
+            ${reacts}
+          </div>
+        </div>
+      </article>
+    `;
+  }).join("");
 }
 
 // ─────────────────────────────────────────────
