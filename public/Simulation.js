@@ -36,7 +36,11 @@ const ui = {
 function setStatus(msg) {
   const text = String(msg || "").replace(/[⏳✓]/g, "").trim();
   const el = $("simStatus");
-  if (el) el.textContent = text;
+  if (el) {
+    el.textContent = text;
+    el.hidden = !text;
+    el.classList.toggle("is-empty", !text);
+  }
   const hud = $("hudStatus");
   if (hud) hud.textContent = text;
 }
