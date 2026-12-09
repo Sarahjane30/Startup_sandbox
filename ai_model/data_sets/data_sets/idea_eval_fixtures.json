@@ -391,7 +391,11 @@
           "plant",
           "factory",
           "line",
-          "integration"
+          "integration",
+          "manufacturing",
+          "iot",
+          "industrial",
+          "sensor"
         ]
       }
     },
